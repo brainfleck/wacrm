@@ -186,11 +186,13 @@
         "readOfDelivered": "전달 {delivered}건 중 {read}건 읽음",
         "broadcasts": "브로드캐스트",
         "broadcastsInfo": "이 기간에 실행된 브로드캐스트 수와 예상 Meta 요금(INR), 전송/전달/실패 수신자 합계입니다.",
-        "broadcastTotal": "브로드캐스트 비용",
-        "broadcastTotalInfo": "이 기간의 모든 브로드캐스트 메시지에 대해 WhatsApp(Meta)이 청구할 수 있는 대략 금액입니다. 추정치이며 Meta 청구서가 최종입니다.",
-        "broadcastTotalEst": "예상",
+        "broadcastTotal": "WhatsApp 비용",
+        "broadcastTotalInfo": "이 기간 Meta pricing analytics 비용(전달된 템플릿)입니다. 유효한 WhatsApp 액세스 토큰이 필요합니다.",
+        "broadcastTotalEst": "Meta",
+        "broadcastTotalMeta": "Meta",
         "broadcastCountUnit": "캠페인 {count}개",
-        "broadcastTotals": "브로드캐스트 {count}건 · 메시지 {sent}건 전송",
+        "broadcastTotals": "청구 메시지 {volume}건 · 브로드캐스트 {count}건",
+        "broadcastSpendUnavailable": "Meta 비용을 불러올 수 없음",
         "noBroadcasts": "이 기간에 보낸 브로드캐스트 없음",
         "none": "—",
         "vsPrevious": {
@@ -1040,7 +1042,9 @@
         "unavailable": "사용 불가",
         "badge": "Meta",
         "badgeEstimate": "추정",
-        "tokenExpiredHint": "WhatsApp 토큰이 만료되었습니다 — 실시간 Meta 요금을 보려면 설정에서 다시 연결하세요."
+        "tokenExpiredHint": "WhatsApp 토큰이 만료되었습니다 — 실시간 Meta 요금을 보려면 설정에서 다시 연결하세요.",
+        "breakdown": "전달된 건만 요금: 전달 {delivered} × {unit}. 실패({failed})는 무료입니다.",
+        "unitUnknown": "Meta 요율"
       },
       "toastFailedDelete": "삭제하지 못했습니다: {error}",
       "toastDeleted": "브로드캐스트가 삭제되었습니다",

@@ -1,10 +1,9 @@
 // ============================================================
 // GET /api/whatsapp/broadcast/[id]/spend
 //
-// Prefer Meta WABA `pricing_analytics` (COST + VOLUME) for the
-// broadcast time window + template category. When Meta is unreachable
-// (expired token, partner billing, etc.) fall back to a local rate-card
-// estimate so the UI still shows a charge.
+// Charge from Meta `pricing_analytics` only. Meta has no broadcast id,
+// so we take Meta COST ÷ Meta VOLUME for the campaign window, then ×
+// this campaign's delivered count. Failed / not delivered → ₹0.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -17,8 +16,8 @@ import {
 } from '@/lib/rate-limit';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError, verifyPhoneNumber } from '@/lib/whatsapp/meta-api';
-import { estimateBroadcastSpend } from '@/lib/whatsapp/message-pricing';
 import {
+  allocateMetaCostToCampaign,
   broadcastPricingWindow,
   fetchWabaPricingAnalytics,
   templateCategoryToMeta,
@@ -27,39 +26,7 @@ import { getT } from '@/lib/i18n/translate';
 
 const t = getT('Api');
 
-type SpendSource = 'meta' | 'estimate';
-
-function estimateFromRecipients(
-  supabase: Awaited<ReturnType<typeof getCurrentAccount>>['supabase'],
-  broadcastId: string,
-  templateCategory: string | null
-) {
-  return (async () => {
-    const { data: rows } = await supabase
-      .from('broadcast_recipients')
-      .select('status, delivered_at, contact:contacts(phone)')
-      .eq('broadcast_id', broadcastId);
-
-    const spend = estimateBroadcastSpend(
-      templateCategory,
-      (rows ?? []).map((r) => {
-        const contact = Array.isArray(r.contact) ? r.contact[0] : r.contact;
-        return {
-          status: r.status as string,
-          delivered_at: r.delivered_at as string | null,
-          phone: (contact as { phone?: string | null } | null)?.phone ?? null,
-        };
-      })
-    );
-
-    return {
-      cost: spend.chargedInr + spend.pendingInr,
-      volume: spend.billableCount + spend.pendingDeliveryCount,
-      pricing_category: templateCategoryToMeta(templateCategory),
-      template_category: templateCategory,
-    };
-  })();
-}
+const BILLABLE = new Set(['delivered', 'read', 'replied']);
 
 export async function GET(
   _request: Request,
@@ -79,7 +46,7 @@ export async function GET(
     const { data: broadcast, error: bcError } = await supabase
       .from('broadcasts')
       .select(
-        'id, account_id, template_name, template_language, created_at, updated_at'
+        'id, account_id, template_name, template_language, created_at, updated_at, delivered_count, read_count, replied_count'
       )
       .eq('id', id)
       .eq('account_id', accountId)
@@ -121,11 +88,33 @@ export async function GET(
     }
 
     const pricingCategory = templateCategoryToMeta(templateCategory);
-    const local = await estimateFromRecipients(
-      supabase,
-      id,
-      templateCategory
-    );
+
+    const { data: rows } = await supabase
+      .from('broadcast_recipients')
+      .select('status, delivered_at')
+      .eq('broadcast_id', id);
+
+    const campaignDelivered = (rows ?? []).filter(
+      (r) =>
+        Boolean(r.delivered_at) || BILLABLE.has(String(r.status ?? ''))
+    ).length;
+
+    const failedCount = (rows ?? []).filter(
+      (r) => String(r.status) === 'failed'
+    ).length;
+
+    if (campaignDelivered <= 0) {
+      return NextResponse.json({
+        source: 'meta',
+        cost: 0,
+        volume: 0,
+        pricing_category: pricingCategory,
+        template_category: templateCategory,
+        delivered: 0,
+        failed: failedCount,
+        code: 'nothing_delivered',
+      });
+    }
 
     const { data: config } = await supabase
       .from('whatsapp_config')
@@ -134,24 +123,26 @@ export async function GET(
       .maybeSingle();
 
     if (!config?.waba_id || !config.access_token || config.status !== 'connected') {
-      return NextResponse.json({
-        source: 'estimate' satisfies SpendSource,
-        ...local,
-        code: 'whatsapp_not_configured',
-        meta_error: t('broadcast.spendWhatsappNotConfigured'),
-      });
+      return NextResponse.json(
+        {
+          error: t('broadcast.spendWhatsappNotConfigured'),
+          code: 'whatsapp_not_configured',
+        },
+        { status: 400 }
+      );
     }
 
     let accessToken: string;
     try {
       accessToken = decrypt(config.access_token);
     } catch {
-      return NextResponse.json({
-        source: 'estimate' satisfies SpendSource,
-        ...local,
-        code: 'token_undecryptable',
-        meta_error: t('broadcast.spendTokenExpired'),
-      });
+      return NextResponse.json(
+        {
+          error: t('broadcast.spendTokenExpired'),
+          code: 'token_undecryptable',
+        },
+        { status: 400 }
+      );
     }
 
     const { start, end } = broadcastPricingWindow({
@@ -168,7 +159,7 @@ export async function GET(
       const digits = (phone.display_phone_number ?? '').replace(/\D/g, '');
       if (digits) phoneNumbers = [digits];
     } catch {
-      // Phone filter optional.
+      // optional
     }
 
     try {
@@ -182,12 +173,23 @@ export async function GET(
         phoneNumbers,
       });
 
+      const allocated = allocateMetaCostToCampaign({
+        metaCost: analytics.totalCost,
+        metaVolume: analytics.totalVolume,
+        campaignDelivered,
+      });
+
       return NextResponse.json({
-        source: 'meta' satisfies SpendSource,
-        cost: analytics.totalCost,
-        volume: analytics.totalVolume,
+        source: 'meta',
+        cost: allocated.cost,
+        volume: allocated.volume,
+        unit_cost: allocated.unitCost,
         pricing_category: pricingCategory,
         template_category: templateCategory,
+        delivered: campaignDelivered,
+        failed: failedCount,
+        meta_cost: analytics.totalCost,
+        meta_volume: analytics.totalVolume,
         window: { start, end },
       });
     } catch (err) {
@@ -200,16 +202,22 @@ export async function GET(
         const tokenExpired =
           err.code === 190 ||
           /session has expired|access token/i.test(err.message);
-        return NextResponse.json({
-          source: 'estimate' satisfies SpendSource,
-          ...local,
-          code: tokenExpired ? 'token_expired' : 'meta_pricing_unavailable',
-          meta_code: err.code,
-          meta_error: tokenExpired
-            ? t('broadcast.spendTokenExpired')
-            : err.message,
-          window: { start, end },
-        });
+        return NextResponse.json(
+          {
+            error: tokenExpired
+              ? t('broadcast.spendTokenExpired')
+              : err.message,
+            code: tokenExpired ? 'token_expired' : 'meta_pricing_unavailable',
+            meta_code: err.code,
+            details: err.details,
+          },
+          {
+            status:
+              err.httpStatus >= 400 && err.httpStatus < 600
+                ? err.httpStatus
+                : 502,
+          }
+        );
       }
       throw err;
     }

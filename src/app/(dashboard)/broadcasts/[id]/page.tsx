@@ -52,6 +52,9 @@ type MetaSpendState =
       status: 'ready';
       cost: number;
       volume: number;
+      delivered: number;
+      failed: number;
+      unitCost: number | null;
       category: string | null;
       source: 'meta' | 'estimate';
       hint?: string | null;
@@ -201,37 +204,31 @@ export default function BroadcastDetailPage() {
       const body = (await res.json().catch(() => ({}))) as {
         cost?: number;
         volume?: number;
+        delivered?: number;
+        failed?: number;
+        unit_cost?: number | null;
         pricing_category?: string;
         source?: 'meta' | 'estimate';
         code?: string;
-        meta_error?: string;
         error?: string;
       };
-      // API returns 200 with source=estimate when Meta fails but local
-      // rate-card math still produced a charge.
-      if (
-        res.ok &&
-        typeof body.cost === 'number' &&
-        (body.source === 'meta' || body.source === 'estimate')
-      ) {
+      if (res.ok && typeof body.cost === 'number' && body.source === 'meta') {
         setMetaSpend({
           status: 'ready',
           cost: body.cost,
           volume: typeof body.volume === 'number' ? body.volume : 0,
+          delivered: typeof body.delivered === 'number' ? body.delivered : 0,
+          failed: typeof body.failed === 'number' ? body.failed : 0,
+          unitCost: typeof body.unit_cost === 'number' ? body.unit_cost : null,
           category: body.pricing_category ?? null,
-          source: body.source,
-          hint:
-            body.code === 'token_expired'
-              ? t('spend.tokenExpiredHint')
-              : body.source === 'estimate'
-                ? body.meta_error ?? null
-                : null,
+          source: 'meta',
+          hint: null,
         });
         return;
       }
       setMetaSpend({
         status: 'error',
-        message: body.error || body.meta_error || t('spend.unavailable'),
+        message: body.error || t('spend.unavailable'),
       });
     } catch (err) {
       setMetaSpend({
@@ -596,15 +593,24 @@ export default function BroadcastDetailPage() {
           color="bg-amber-500/10 text-amber-400"
           badge={
             metaSpend.status === 'ready'
-              ? metaSpend.source === 'meta'
-                ? metaSpend.category ?? t('spend.badge')
-                : t('spend.badgeEstimate')
+              ? metaSpend.category ?? t('spend.badge')
               : t('spend.badge')
           }
         />
       </div>
-      {metaSpend.status === 'ready' && metaSpend.hint ? (
-        <p className="text-xs text-amber-400/90">{metaSpend.hint}</p>
+      {metaSpend.status === 'ready' ? (
+        <p className="text-xs text-muted-foreground">
+          {t('spend.breakdown', {
+            delivered: metaSpend.delivered,
+            failed: metaSpend.failed,
+            unit:
+              metaSpend.unitCost != null
+                ? formatInr(metaSpend.unitCost)
+                : t('spend.unitUnknown'),
+          })}
+        </p>
+      ) : metaSpend.status === 'error' ? (
+        <p className="text-xs text-amber-400/90">{metaSpend.message}</p>
       ) : null}
 
       <FunnelChart steps={funnelSteps} />

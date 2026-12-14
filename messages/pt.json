@@ -186,11 +186,13 @@
         "readOfDelivered": "{read} lidas de {delivered} entregues",
         "broadcasts": "Disparos",
         "broadcastsInfo": "Quantos disparos rodaram neste período, com cobrança Meta estimada (INR) e totais enviados / entregues / com falha.",
-        "broadcastTotal": "Gasto com disparos",
-        "broadcastTotalInfo": "Quanto o WhatsApp (Meta) pode cobrar por todas as mensagens de disparo neste período. É uma estimativa — a fatura da Meta é a definitiva.",
-        "broadcastTotalEst": "est.",
+        "broadcastTotal": "Gasto do WhatsApp",
+        "broadcastTotalInfo": "Custo do pricing analytics da Meta neste período (modelos entregues). Exige um token do WhatsApp válido.",
+        "broadcastTotalEst": "Meta",
+        "broadcastTotalMeta": "Meta",
         "broadcastCountUnit": "{count} campanhas",
-        "broadcastTotals": "De {count} disparos · {sent} mensagens enviadas",
+        "broadcastTotals": "{volume} msgs cobradas · {count} disparos",
+        "broadcastSpendUnavailable": "Gasto Meta indisponível",
         "noBroadcasts": "Nenhum disparo neste período",
         "none": "—",
         "vsPrevious": {
@@ -1040,7 +1042,9 @@
         "unavailable": "Indisponível",
         "badge": "Meta",
         "badgeEstimate": "Estimativa",
-        "tokenExpiredHint": "Token do WhatsApp expirou — reconecte em Configurações para carregar cobranças Meta ao vivo."
+        "tokenExpiredHint": "Token do WhatsApp expirou — reconecte em Configurações para carregar cobranças Meta ao vivo.",
+        "breakdown": "Só entregues entram na cobrança: {delivered} entregues × {unit}. Falhas ({failed}) são grátis.",
+        "unitUnknown": "taxa Meta"
       },
       "toastFailedDelete": "Falha ao excluir: {error}",
       "toastDeleted": "Disparo excluído",

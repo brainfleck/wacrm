@@ -132,6 +132,35 @@ export function sumPricingDataPoints(
   return { totalCost, totalVolume };
 }
 
+/**
+ * Meta has no broadcast id on pricing_analytics. Allocate the window's
+ * Meta COST by this campaign's delivered share of Meta VOLUME.
+ * Failed / never-delivered campaigns get 0.
+ */
+export function allocateMetaCostToCampaign(args: {
+  metaCost: number;
+  metaVolume: number;
+  campaignDelivered: number;
+}): { cost: number; volume: number; unitCost: number | null } {
+  const delivered = Math.max(0, Math.floor(args.campaignDelivered));
+  if (delivered <= 0) {
+    return { cost: 0, volume: 0, unitCost: null };
+  }
+  const metaVolume = args.metaVolume;
+  const metaCost = args.metaCost;
+  if (!(metaVolume > 0) || !Number.isFinite(metaCost)) {
+    return { cost: 0, volume: delivered, unitCost: null };
+  }
+  const unitCost = metaCost / metaVolume;
+  // Cap at Meta window volume so we never invent messages Meta didn't bill.
+  const volume = Math.min(delivered, Math.floor(metaVolume));
+  return {
+    cost: unitCost * volume,
+    volume,
+    unitCost,
+  };
+}
+
 export async function fetchWabaPricingAnalytics(
   args: FetchPricingAnalyticsArgs
 ): Promise<PricingAnalyticsResult> {
