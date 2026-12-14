@@ -186,11 +186,13 @@
         "readOfDelivered": "{read} leídos de {delivered} entregados",
         "broadcasts": "Difusiones",
         "broadcastsInfo": "Cuántas difusiones hubo en este periodo, con el cargo Meta estimado (INR) y totales de enviados / entregados / fallidos.",
-        "broadcastTotal": "Gasto en difusiones",
-        "broadcastTotalInfo": "Aproximación de lo que WhatsApp (Meta) puede cobrar por todos los mensajes de difusión de este periodo. Es una estimación: la factura de Meta es la definitiva.",
-        "broadcastTotalEst": "aprox.",
+        "broadcastTotal": "Gasto de WhatsApp",
+        "broadcastTotalInfo": "Coste de pricing analytics de Meta en este periodo (plantillas entregadas). Requiere un token de WhatsApp válido.",
+        "broadcastTotalEst": "Meta",
+        "broadcastTotalMeta": "Meta",
         "broadcastCountUnit": "{count} campañas",
-        "broadcastTotals": "De {count} difusiones · {sent} mensajes enviados",
+        "broadcastTotals": "{volume} msgs facturados · {count} difusiones",
+        "broadcastSpendUnavailable": "Gasto Meta no disponible",
         "noBroadcasts": "No hay difusiones en este periodo",
         "none": "—",
         "vsPrevious": {
@@ -1040,7 +1042,9 @@
         "unavailable": "No disponible",
         "badge": "Meta",
         "badgeEstimate": "Estimación",
-        "tokenExpiredHint": "Token de WhatsApp caducado — reconéctalo en Configuración para ver cargos Meta en vivo."
+        "tokenExpiredHint": "Token de WhatsApp caducado — reconéctalo en Configuración para ver cargos Meta en vivo.",
+        "breakdown": "Solo cuentan los entregados: {delivered} entregados × {unit}. Los fallidos ({failed}) son gratis.",
+        "unitUnknown": "tarifa Meta"
       },
       "toastFailedDelete": "Error al eliminar: {error}",
       "toastDeleted": "Difusión eliminada",

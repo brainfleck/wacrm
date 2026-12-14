@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 
 import { formatCurrency } from '@/lib/currency'
@@ -14,6 +15,11 @@ import { KpiTile, KpiTileSkeleton, TargetBar } from './kpi-tile'
 import { Sparkline } from './sparkline'
 import { useFormatDuration } from './use-format-duration'
 
+type PeriodSpend =
+  | { status: 'loading' }
+  | { status: 'ready'; cost: number; volume: number }
+  | { status: 'error' }
+
 export function KpiRow({
   data,
   currency,
@@ -24,6 +30,40 @@ export function KpiRow({
   const t = useTranslations('Dashboard.overview.kpi')
   const format = useFormatter()
   const formatDuration = useFormatDuration()
+  const [periodSpend, setPeriodSpend] = useState<PeriodSpend>({ status: 'loading' })
+
+  useEffect(() => {
+    if (!data) {
+      setPeriodSpend({ status: 'loading' })
+      return
+    }
+    let cancelled = false
+    setPeriodSpend({ status: 'loading' })
+    fetch(`/api/whatsapp/spend/period?days=${data.days}`)
+      .then(async (res) => {
+        const body = (await res.json().catch(() => ({}))) as {
+          cost?: number
+          volume?: number
+          source?: string
+        }
+        if (cancelled) return
+        if (res.ok && body.source === 'meta' && typeof body.cost === 'number') {
+          setPeriodSpend({
+            status: 'ready',
+            cost: body.cost,
+            volume: typeof body.volume === 'number' ? body.volume : 0,
+          })
+          return
+        }
+        setPeriodSpend({ status: 'error' })
+      })
+      .catch(() => {
+        if (!cancelled) setPeriodSpend({ status: 'error' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [data?.days, data?.periodStart])
 
   if (!data) {
     return (
@@ -44,6 +84,13 @@ export function KpiRow({
   )
   const percent = (v: number) =>
     format.number(v, { style: 'percent', maximumFractionDigits: 0 })
+
+  const spendValue =
+    periodSpend.status === 'loading'
+      ? t('none')
+      : periodSpend.status === 'ready'
+        ? formatInr(periodSpend.cost)
+        : t('broadcastSpendUnavailable')
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
@@ -100,22 +147,26 @@ export function KpiRow({
       <KpiTile
         title={t('broadcastTotal')}
         info={t('broadcastTotalInfo')}
-        value={
-          kpis.broadcastCount > 0
-            ? formatInr(kpis.broadcastChargeInr)
-            : t('none')
+        value={spendValue}
+        unit={
+          periodSpend.status === 'ready' ? t('broadcastTotalMeta') : undefined
         }
-        unit={kpis.broadcastCount > 0 ? t('broadcastTotalEst') : undefined}
-        change={compare(kpis.broadcastChargeInr, kpis.broadcastChargeInrPrevious)}
+        change={compare(
+          periodSpend.status === 'ready' ? periodSpend.cost : null,
+          null,
+        )}
         comparisonLabel={comparisonLabel}
         footer={
           <p className="pt-3 text-xs text-muted-foreground">
-            {kpis.broadcastCount > 0
+            {periodSpend.status === 'ready'
               ? t('broadcastTotals', {
                   count: format.number(kpis.broadcastCount),
+                  volume: format.number(periodSpend.volume),
                   sent: format.number(kpis.broadcastSent),
                 })
-              : t('noBroadcasts')}
+              : periodSpend.status === 'loading'
+                ? t('none')
+                : t('broadcastSpendUnavailable')}
           </p>
         }
       />

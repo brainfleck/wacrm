@@ -186,11 +186,13 @@
         "readOfDelivered": "{read} read of {delivered} delivered",
         "broadcasts": "Broadcasts",
         "broadcastsInfo": "How many broadcasts ran in this period, with estimated Meta charge (INR) and sent / delivered / failed recipient totals.",
-        "broadcastTotal": "Broadcast spend",
-        "broadcastTotalInfo": "About how much WhatsApp (Meta) may charge for all broadcast messages in this period. This is an estimate — Meta’s invoice is final.",
-        "broadcastTotalEst": "est.",
+        "broadcastTotal": "WhatsApp spend",
+        "broadcastTotalInfo": "Meta pricing analytics cost for this period (delivered template messages). Requires a valid WhatsApp access token.",
+        "broadcastTotalEst": "Meta",
+        "broadcastTotalMeta": "Meta",
         "broadcastCountUnit": "{count} campaigns",
-        "broadcastTotals": "From {count} broadcasts · {sent} messages sent",
+        "broadcastTotals": "{volume} billed msgs · {count} broadcasts",
+        "broadcastSpendUnavailable": "Meta spend unavailable",
         "noBroadcasts": "No broadcasts in this period",
         "none": "—",
         "vsPrevious": {
@@ -1040,7 +1042,9 @@
         "unavailable": "Unavailable",
         "badge": "Meta",
         "badgeEstimate": "Estimate",
-        "tokenExpiredHint": "WhatsApp token expired — reconnect in Settings to load live Meta charges."
+        "tokenExpiredHint": "WhatsApp token expired — reconnect in Settings to load live Meta charges.",
+        "breakdown": "Only delivered count toward charge: {delivered} delivered × {unit}. Failed ({failed}) are free.",
+        "unitUnknown": "Meta rate"
       },
       "toastFailedDelete": "Failed to delete: {error}",
       "toastDeleted": "Broadcast deleted",

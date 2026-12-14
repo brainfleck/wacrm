@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 
 import {
+  allocateMetaCostToCampaign,
   broadcastPricingWindow,
   buildPricingAnalyticsFields,
   fetchWabaPricingAnalytics,
@@ -46,6 +47,39 @@ describe('sumPricingDataPoints', () => {
     ]);
     expect(summed.totalCost).toBeCloseTo(0.345, 10);
     expect(summed.totalVolume).toBe(4);
+  });
+});
+
+describe('allocateMetaCostToCampaign', () => {
+  it('returns 0 when nothing was delivered', () => {
+    expect(
+      allocateMetaCostToCampaign({
+        metaCost: 1796,
+        metaVolume: 500,
+        campaignDelivered: 0,
+      })
+    ).toEqual({ cost: 0, volume: 0, unitCost: null });
+  });
+
+  it('allocates Meta cost by delivered share of Meta volume', () => {
+    const out = allocateMetaCostToCampaign({
+      metaCost: 1000,
+      metaVolume: 500,
+      campaignDelivered: 325,
+    });
+    expect(out.volume).toBe(325);
+    expect(out.unitCost).toBeCloseTo(2, 10);
+    expect(out.cost).toBeCloseTo(650, 10);
+  });
+
+  it('does not allocate more volume than Meta reported', () => {
+    const out = allocateMetaCostToCampaign({
+      metaCost: 100,
+      metaVolume: 10,
+      campaignDelivered: 50,
+    });
+    expect(out.volume).toBe(10);
+    expect(out.cost).toBeCloseTo(100, 10);
   });
 });
 
