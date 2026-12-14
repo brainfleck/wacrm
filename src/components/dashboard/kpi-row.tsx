@@ -9,6 +9,7 @@ import {
   seriesValues,
   type DashboardOverview,
 } from '@/lib/dashboard/overview'
+import { formatInr } from '@/lib/whatsapp/message-pricing'
 import { KpiTile, KpiTileSkeleton, TargetBar } from './kpi-tile'
 import { Sparkline } from './sparkline'
 import { useFormatDuration } from './use-format-duration'
@@ -26,8 +27,8 @@ export function KpiRow({
 
   if (!data) {
     return (
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => (
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, i) => (
           <KpiTileSkeleton key={i} />
         ))}
       </div>
@@ -37,11 +38,15 @@ export function KpiRow({
   const { kpis, replies, volume } = data
   const comparisonLabel = t(`vsPrevious.${data.days}`)
   const readRate = ratio(kpis.broadcastRead, kpis.broadcastDelivered)
-  const readRatePrevious = ratio(kpis.broadcastReadPrevious, kpis.broadcastDeliveredPrevious)
-  const percent = (v: number) => format.number(v, { style: 'percent', maximumFractionDigits: 0 })
+  const readRatePrevious = ratio(
+    kpis.broadcastReadPrevious,
+    kpis.broadcastDeliveredPrevious,
+  )
+  const percent = (v: number) =>
+    format.number(v, { style: 'percent', maximumFractionDigits: 0 })
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
       <KpiTile
         title={t('newConversations')}
         info={t('newConversationsInfo')}
@@ -87,6 +92,28 @@ export function KpiRow({
               ? t('readOfDelivered', {
                   read: format.number(kpis.broadcastRead),
                   delivered: format.number(kpis.broadcastDelivered),
+                })
+              : t('noBroadcasts')}
+          </p>
+        }
+      />
+      <KpiTile
+        title={t('broadcastTotal')}
+        info={t('broadcastTotalInfo')}
+        value={
+          kpis.broadcastCount > 0
+            ? formatInr(kpis.broadcastChargeInr)
+            : t('none')
+        }
+        unit={kpis.broadcastCount > 0 ? t('broadcastTotalEst') : undefined}
+        change={compare(kpis.broadcastChargeInr, kpis.broadcastChargeInrPrevious)}
+        comparisonLabel={comparisonLabel}
+        footer={
+          <p className="pt-3 text-xs text-muted-foreground">
+            {kpis.broadcastCount > 0
+              ? t('broadcastTotals', {
+                  count: format.number(kpis.broadcastCount),
+                  sent: format.number(kpis.broadcastSent),
                 })
               : t('noBroadcasts')}
           </p>

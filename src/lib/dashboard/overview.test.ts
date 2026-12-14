@@ -146,15 +146,49 @@ describe('setup', () => {
 })
 
 describe('loadOverview', () => {
-  it('calls the RPC with the range and time zone', async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: { days: 30 }, error: null })
-    const result = await loadOverview({ rpc } as never, 30, 'Europe/Vilnius')
-    expect(rpc).toHaveBeenCalledWith('dashboard_overview', { p_days: 30, p_tz: 'Europe/Vilnius' })
-    expect(result).toEqual({ days: 30 })
+  function mockDb(rpcResult: { data: unknown; error: unknown }) {
+    const inFn = vi.fn().mockResolvedValue({ data: [], error: null })
+    const selectBroadcasts = vi.fn().mockReturnValue({ in: inFn })
+    const from = vi.fn((table: string) => {
+      if (table === 'broadcasts') return { select: selectBroadcasts }
+      return {
+        select: vi.fn().mockReturnValue({
+          in: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
+      }
+    })
+    return {
+      rpc: vi.fn().mockResolvedValue(rpcResult),
+      from,
+      _inFn: inFn,
+    }
+  }
+
+  it('calls the RPC with the range and time zone, then enriches broadcast totals', async () => {
+    const db = mockDb({
+      data: {
+        days: 30,
+        periodStart: '2026-01-01T00:00:00.000Z',
+        previousStart: '2025-12-02T00:00:00.000Z',
+        previousEnd: '2026-01-01T00:00:00.000Z',
+        kpis: {},
+      },
+      error: null,
+    })
+    const result = await loadOverview(db as never, 30, 'Europe/Vilnius')
+    expect(db.rpc).toHaveBeenCalledWith('dashboard_overview', {
+      p_days: 30,
+      p_tz: 'Europe/Vilnius',
+    })
+    expect(result.days).toBe(30)
+    expect(result.kpis.broadcastCount).toBe(0)
+    expect(result.kpis.broadcastChargeInr).toBe(0)
   })
 
   it('throws the RPC error', async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'boom' } })
-    await expect(loadOverview({ rpc } as never, 7, 'UTC')).rejects.toEqual({ message: 'boom' })
+    const db = mockDb({ data: null, error: { message: 'boom' } })
+    await expect(loadOverview(db as never, 7, 'UTC')).rejects.toEqual({
+      message: 'boom',
+    })
   })
 })

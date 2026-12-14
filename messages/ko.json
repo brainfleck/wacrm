@@ -184,6 +184,13 @@
         "readRate": "브로드캐스트 읽음률",
         "readRateInfo": "이 기간에 보낸 브로드캐스트의 읽은 메시지 수를 전달된 메시지 수로 나눈 값입니다.",
         "readOfDelivered": "전달 {delivered}건 중 {read}건 읽음",
+        "broadcasts": "브로드캐스트",
+        "broadcastsInfo": "이 기간에 실행된 브로드캐스트 수와 예상 Meta 요금(INR), 전송/전달/실패 수신자 합계입니다.",
+        "broadcastTotal": "브로드캐스트 비용",
+        "broadcastTotalInfo": "이 기간의 모든 브로드캐스트 메시지에 대해 WhatsApp(Meta)이 청구할 수 있는 대략 금액입니다. 추정치이며 Meta 청구서가 최종입니다.",
+        "broadcastTotalEst": "예상",
+        "broadcastCountUnit": "캠페인 {count}개",
+        "broadcastTotals": "브로드캐스트 {count}건 · 메시지 {sent}건 전송",
         "noBroadcasts": "이 기간에 보낸 브로드캐스트 없음",
         "none": "—",
         "vsPrevious": {
@@ -1026,6 +1033,14 @@
         "read": "읽음",
         "replied": "응답함",
         "failed": "실패"
+      },
+      "spend": {
+        "title": "Meta 요금",
+        "loading": "불러오는 중…",
+        "unavailable": "사용 불가",
+        "badge": "Meta",
+        "badgeEstimate": "추정",
+        "tokenExpiredHint": "WhatsApp 토큰이 만료되었습니다 — 실시간 Meta 요금을 보려면 설정에서 다시 연결하세요."
       },
       "toastFailedDelete": "삭제하지 못했습니다: {error}",
       "toastDeleted": "브로드캐스트가 삭제되었습니다",
@@ -2957,7 +2972,11 @@
       "recipientsRequired": "`recipients`(권장) 또는 `phone_numbers`를 제공하세요 — 비어 있지 않은 배열이어야 합니다",
       "templateNameRequired": "템플릿 이름은 필수입니다",
       "templateMalformed": "로컬 템플릿 데이터가 손상되었습니다 — 브로드캐스트 전에 설정에서 \"Meta에서 동기화\"를 실행해 복구하세요.",
-      "invalidPhoneFormat": "전화번호 형식이 올바르지 않습니다"
+      "invalidPhoneFormat": "전화번호 형식이 올바르지 않습니다",
+      "notFound": "브로드캐스트를 찾을 수 없습니다",
+      "spendLoadFailed": "비용 조회를 위해 브로드캐스트를 불러오지 못했습니다",
+      "spendWhatsappNotConfigured": "WhatsApp이 연결되지 않았거나 WABA id가 없습니다. 먼저 WhatsApp 설정을 저장하세요.",
+      "spendTokenExpired": "WhatsApp 액세스 토큰이 만료되었습니다. Meta 요금을 보려면 설정 → WhatsApp에서 토큰을 다시 저장하세요."
     },
     "whatsappConfig": {
       "fetchFailed": "설정을 가져오지 못했습니다",

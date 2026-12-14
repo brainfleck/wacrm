@@ -184,6 +184,13 @@
         "readRate": "Tasa de lectura de difusiones",
         "readRateInfo": "Mensajes leídos entre mensajes entregados, para las difusiones enviadas en este periodo.",
         "readOfDelivered": "{read} leídos de {delivered} entregados",
+        "broadcasts": "Difusiones",
+        "broadcastsInfo": "Cuántas difusiones hubo en este periodo, con el cargo Meta estimado (INR) y totales de enviados / entregados / fallidos.",
+        "broadcastTotal": "Gasto en difusiones",
+        "broadcastTotalInfo": "Aproximación de lo que WhatsApp (Meta) puede cobrar por todos los mensajes de difusión de este periodo. Es una estimación: la factura de Meta es la definitiva.",
+        "broadcastTotalEst": "aprox.",
+        "broadcastCountUnit": "{count} campañas",
+        "broadcastTotals": "De {count} difusiones · {sent} mensajes enviados",
         "noBroadcasts": "No hay difusiones en este periodo",
         "none": "—",
         "vsPrevious": {
@@ -1026,6 +1033,14 @@
         "read": "Leídos",
         "replied": "Respondidos",
         "failed": "Fallidos"
+      },
+      "spend": {
+        "title": "Cargo Meta",
+        "loading": "Cargando…",
+        "unavailable": "No disponible",
+        "badge": "Meta",
+        "badgeEstimate": "Estimación",
+        "tokenExpiredHint": "Token de WhatsApp caducado — reconéctalo en Configuración para ver cargos Meta en vivo."
       },
       "toastFailedDelete": "Error al eliminar: {error}",
       "toastDeleted": "Difusión eliminada",
@@ -2957,7 +2972,11 @@
       "recipientsRequired": "Proporciona `recipients` (preferido) o `phone_numbers`; debe ser una lista no vacía",
       "templateNameRequired": "El nombre de la plantilla es obligatorio",
       "templateMalformed": "El registro local de la plantilla está dañado: usa \"Sincronizar desde Meta\" en Configuración para repararlo antes de enviar la difusión.",
-      "invalidPhoneFormat": "Formato de número de teléfono no válido"
+      "invalidPhoneFormat": "Formato de número de teléfono no válido",
+      "notFound": "Difusión no encontrada",
+      "spendLoadFailed": "No se pudo cargar la difusión para consultar el gasto",
+      "spendWhatsappNotConfigured": "WhatsApp no está conectado o falta el id de WABA. Guarda la configuración de WhatsApp primero.",
+      "spendTokenExpired": "El token de acceso de WhatsApp ha caducado. Vuelve a guardarlo en Configuración → WhatsApp para ver los cargos de Meta."
     },
     "whatsappConfig": {
       "fetchFailed": "Error al obtener la configuración",

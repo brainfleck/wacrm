@@ -184,6 +184,13 @@
         "readRate": "Taxa de leitura dos disparos",
         "readRateInfo": "Mensagens lidas divididas pelas entregues, nos disparos enviados neste período.",
         "readOfDelivered": "{read} lidas de {delivered} entregues",
+        "broadcasts": "Disparos",
+        "broadcastsInfo": "Quantos disparos rodaram neste período, com cobrança Meta estimada (INR) e totais enviados / entregues / com falha.",
+        "broadcastTotal": "Gasto com disparos",
+        "broadcastTotalInfo": "Quanto o WhatsApp (Meta) pode cobrar por todas as mensagens de disparo neste período. É uma estimativa — a fatura da Meta é a definitiva.",
+        "broadcastTotalEst": "est.",
+        "broadcastCountUnit": "{count} campanhas",
+        "broadcastTotals": "De {count} disparos · {sent} mensagens enviadas",
         "noBroadcasts": "Nenhum disparo neste período",
         "none": "—",
         "vsPrevious": {
@@ -1026,6 +1033,14 @@
         "read": "Lidas",
         "replied": "Respondidas",
         "failed": "Com falha"
+      },
+      "spend": {
+        "title": "Cobrança Meta",
+        "loading": "Carregando…",
+        "unavailable": "Indisponível",
+        "badge": "Meta",
+        "badgeEstimate": "Estimativa",
+        "tokenExpiredHint": "Token do WhatsApp expirou — reconecte em Configurações para carregar cobranças Meta ao vivo."
       },
       "toastFailedDelete": "Falha ao excluir: {error}",
       "toastDeleted": "Disparo excluído",
@@ -2957,7 +2972,11 @@
       "recipientsRequired": "Informe `recipients` (preferencial) ou `phone_numbers` — deve ser uma lista não vazia",
       "templateNameRequired": "O nome do modelo é obrigatório",
       "templateMalformed": "O registro local do modelo está corrompido — use \"Sincronizar da Meta\" em Configurações para corrigi-lo antes de disparar.",
-      "invalidPhoneFormat": "Formato de número de telefone inválido"
+      "invalidPhoneFormat": "Formato de número de telefone inválido",
+      "notFound": "Disparo não encontrado",
+      "spendLoadFailed": "Falha ao carregar o disparo para consulta de custo",
+      "spendWhatsappNotConfigured": "WhatsApp não está conectado ou o id da WABA está ausente. Salve as configurações do WhatsApp primeiro.",
+      "spendTokenExpired": "O token de acesso do WhatsApp expirou. Salve o token novamente em Configurações → WhatsApp para carregar as cobranças da Meta."
     },
     "whatsappConfig": {
       "fetchFailed": "Falha ao buscar a configuração",
