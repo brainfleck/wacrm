@@ -184,6 +184,13 @@
         "readRate": "Broadcast read rate",
         "readRateInfo": "Read messages divided by delivered messages, for broadcasts sent in this period.",
         "readOfDelivered": "{read} read of {delivered} delivered",
+        "broadcasts": "Broadcasts",
+        "broadcastsInfo": "How many broadcasts ran in this period, with estimated Meta charge (INR) and sent / delivered / failed recipient totals.",
+        "broadcastTotal": "Broadcast spend",
+        "broadcastTotalInfo": "About how much WhatsApp (Meta) may charge for all broadcast messages in this period. This is an estimate — Meta’s invoice is final.",
+        "broadcastTotalEst": "est.",
+        "broadcastCountUnit": "{count} campaigns",
+        "broadcastTotals": "From {count} broadcasts · {sent} messages sent",
         "noBroadcasts": "No broadcasts in this period",
         "none": "—",
         "vsPrevious": {
@@ -1026,6 +1033,14 @@
         "read": "Read",
         "replied": "Replied",
         "failed": "Failed"
+      },
+      "spend": {
+        "title": "Meta charge",
+        "loading": "Loading…",
+        "unavailable": "Unavailable",
+        "badge": "Meta",
+        "badgeEstimate": "Estimate",
+        "tokenExpiredHint": "WhatsApp token expired — reconnect in Settings to load live Meta charges."
       },
       "toastFailedDelete": "Failed to delete: {error}",
       "toastDeleted": "Broadcast deleted",
@@ -2957,7 +2972,11 @@
       "recipientsRequired": "Provide either `recipients` (preferred) or `phone_numbers` — must be a non-empty array",
       "templateNameRequired": "template_name is required",
       "templateMalformed": "Template row is malformed locally — run \"Sync from Meta\" in Settings to repair it before broadcasting.",
-      "invalidPhoneFormat": "Invalid phone number format"
+      "invalidPhoneFormat": "Invalid phone number format",
+      "notFound": "Broadcast not found",
+      "spendLoadFailed": "Failed to load broadcast for spend lookup",
+      "spendWhatsappNotConfigured": "WhatsApp is not connected, or WABA id is missing. Save WhatsApp settings first.",
+      "spendTokenExpired": "WhatsApp access token expired. Re-save your token in Settings → WhatsApp to load Meta charges."
     },
     "whatsappConfig": {
       "fetchFailed": "Failed to fetch configuration",

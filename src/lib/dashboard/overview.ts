@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+import { estimateBroadcastSpendFromCounts } from '@/lib/whatsapp/message-pricing'
+
 export const OVERVIEW_RANGES = [1, 7, 30, 90] as const
 export type OverviewRange = (typeof OVERVIEW_RANGES)[number]
 export const DEFAULT_OVERVIEW_RANGE: OverviewRange = 7
@@ -83,6 +85,16 @@ export interface OverviewKpis {
   broadcastRead: number
   broadcastDeliveredPrevious: number
   broadcastReadPrevious: number
+  /** Broadcasts started in the selected period (sending / sent / failed). */
+  broadcastCount: number
+  broadcastCountPrevious: number
+  broadcastSent: number
+  broadcastSentPrevious: number
+  broadcastDeliveredTotal: number
+  broadcastFailedRecipients: number
+  /** Local rate-card estimate (INR) for period broadcasts. */
+  broadcastChargeInr: number
+  broadcastChargeInrPrevious: number
 }
 
 export interface PipelineStageStat {
@@ -173,6 +185,155 @@ export function browserTimeZone(): string {
   }
 }
 
+interface BroadcastAggRow {
+  sent_count: number | null
+  delivered_count: number | null
+  read_count: number | null
+  failed_count: number | null
+  replied_count: number | null
+  template_name: string
+  template_language: string
+  created_at: string
+  scheduled_at: string | null
+  status: string
+}
+
+function broadcastAtMs(row: BroadcastAggRow): number {
+  return new Date(row.scheduled_at ?? row.created_at).getTime()
+}
+
+function emptyBroadcastTotals() {
+  return {
+    broadcastCount: 0,
+    broadcastCountPrevious: 0,
+    broadcastSent: 0,
+    broadcastSentPrevious: 0,
+    broadcastDeliveredTotal: 0,
+    broadcastFailedRecipients: 0,
+    broadcastChargeInr: 0,
+    broadcastChargeInrPrevious: 0,
+  }
+}
+
+function sumBroadcastSlice(
+  rows: BroadcastAggRow[],
+  categoryByKey: Map<string, string>,
+): {
+  count: number
+  sent: number
+  delivered: number
+  read: number
+  failed: number
+  chargeInr: number
+} {
+  let count = 0
+  let sent = 0
+  let delivered = 0
+  let read = 0
+  let failed = 0
+  let chargeInr = 0
+  for (const row of rows) {
+    count += 1
+    const s = row.sent_count ?? 0
+    const d = row.delivered_count ?? 0
+    const r = row.read_count ?? 0
+    const f = row.failed_count ?? 0
+    const replied = row.replied_count ?? 0
+    sent += s
+    delivered += d
+    read += r
+    failed += f
+    const category =
+      categoryByKey.get(`${row.template_name}\0${row.template_language}`) ??
+      categoryByKey.get(`${row.template_name}\0`) ??
+      'Marketing'
+    const est = estimateBroadcastSpendFromCounts(category, {
+      delivered: d,
+      read: r,
+      replied,
+      sent: s,
+      failed: f,
+    })
+    chargeInr += est.chargedInr + est.pendingInr
+  }
+  return { count, sent, delivered, read, failed, chargeInr }
+}
+
+/**
+ * Period broadcast totals (count / sent / charge) live next to the RPC
+ * KPIs. Computed in TS so we can include `failed` campaigns and attach a
+ * local INR estimate without another SQL migration.
+ */
+export async function enrichBroadcastKpis(
+  db: SupabaseClient,
+  overview: DashboardOverview,
+): Promise<DashboardOverview> {
+  const startMs = new Date(overview.periodStart).getTime()
+  const prevStartMs = new Date(overview.previousStart).getTime()
+  const prevEndMs = new Date(overview.previousEnd).getTime()
+
+  const { data, error } = await db
+    .from('broadcasts')
+    .select(
+      'sent_count, delivered_count, read_count, failed_count, replied_count, template_name, template_language, created_at, scheduled_at, status',
+    )
+    .in('status', ['sending', 'sent', 'failed'])
+
+  if (error) {
+    console.error('[dashboard] broadcast totals failed:', error.message)
+    return {
+      ...overview,
+      kpis: { ...overview.kpis, ...emptyBroadcastTotals() },
+    }
+  }
+
+  const rows = (data ?? []) as BroadcastAggRow[]
+  const current = rows.filter((r) => broadcastAtMs(r) >= startMs)
+  const previous = rows.filter((r) => {
+    const at = broadcastAtMs(r)
+    return at >= prevStartMs && at < prevEndMs
+  })
+
+  const templateKeys = new Set<string>()
+  for (const row of [...current, ...previous]) {
+    templateKeys.add(row.template_name)
+  }
+
+  const categoryByKey = new Map<string, string>()
+  if (templateKeys.size > 0) {
+    const { data: templates } = await db
+      .from('message_templates')
+      .select('name, language, category')
+      .in('name', [...templateKeys])
+    for (const tmpl of templates ?? []) {
+      categoryByKey.set(`${tmpl.name}\0${tmpl.language}`, tmpl.category)
+      if (!categoryByKey.has(`${tmpl.name}\0`)) {
+        categoryByKey.set(`${tmpl.name}\0`, tmpl.category)
+      }
+    }
+  }
+
+  const cur = sumBroadcastSlice(current, categoryByKey)
+  const prev = sumBroadcastSlice(previous, categoryByKey)
+
+  return {
+    ...overview,
+    kpis: {
+      ...overview.kpis,
+      // Leave RPC broadcastDelivered / broadcastRead alone — they feed
+      // the existing Broadcast read rate tile. New totals live here.
+      broadcastCount: cur.count,
+      broadcastCountPrevious: prev.count,
+      broadcastSent: cur.sent,
+      broadcastSentPrevious: prev.sent,
+      broadcastDeliveredTotal: cur.delivered,
+      broadcastFailedRecipients: cur.failed,
+      broadcastChargeInr: cur.chargeInr,
+      broadcastChargeInrPrevious: prev.chargeInr,
+    },
+  }
+}
+
 export async function loadOverview(
   db: SupabaseClient,
   days: OverviewRange,
@@ -180,7 +341,13 @@ export async function loadOverview(
 ): Promise<DashboardOverview> {
   const { data, error } = await db.rpc('dashboard_overview', { p_days: days, p_tz: timeZone })
   if (error) throw error
-  return data as DashboardOverview
+  const overview = data as DashboardOverview
+  // RPC payloads from older DBs omit the new keys — normalize before enrich.
+  overview.kpis = {
+    ...emptyBroadcastTotals(),
+    ...overview.kpis,
+  }
+  return enrichBroadcastKpis(db, overview)
 }
 
 export type Trend = 'up' | 'down' | 'flat'

@@ -35,6 +35,7 @@ import {
   Trash2,
   PlayCircle,
   RotateCcw,
+  IndianRupee,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -42,27 +43,51 @@ import {
   getRecipientStatus,
 } from '@/lib/broadcast-status';
 import { isBroadcastDeliveryInFlight } from '@/lib/whatsapp/broadcast-delivery-lease';
+import { formatInr } from '@/lib/whatsapp/message-pricing';
 import { useTranslations } from 'next-intl';
+
+type MetaSpendState =
+  | { status: 'loading' }
+  | {
+      status: 'ready';
+      cost: number;
+      volume: number;
+      category: string | null;
+      source: 'meta' | 'estimate';
+      hint?: string | null;
+    }
+  | { status: 'error'; message: string };
 
 interface StatCardProps {
   label: string;
-  value: number;
-  total: number;
+  value: number | string;
+  total?: number;
   icon: React.ReactNode;
   color: string;
+  /** When set, shown top-right instead of a percent. */
+  badge?: string;
 }
 
-function StatCard({ label, value, total, icon, color }: StatCardProps) {
-  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
+function StatCard({ label, value, total, icon, color, badge }: StatCardProps) {
+  const pct =
+    badge === undefined && typeof value === 'number' && total && total > 0
+      ? Math.round((value / total) * 100)
+      : null;
   return (
     <div className="rounded-xl border border-border bg-card p-4">
       <div className="flex items-center justify-between">
         <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${color}`}>
           {icon}
         </div>
-        <span className="text-xs text-muted-foreground">{pct}%</span>
+        {(badge !== undefined || pct !== null) && (
+          <span className="text-xs text-muted-foreground">
+            {badge ?? `${pct}%`}
+          </span>
+        )}
       </div>
-      <p className="mt-3 text-2xl font-bold text-foreground">{value.toLocaleString()}</p>
+      <p className="mt-3 text-2xl font-bold tabular-nums text-foreground">
+        {typeof value === 'number' ? value.toLocaleString() : value}
+      </p>
       <p className="text-xs text-muted-foreground">{label}</p>
     </div>
   );
@@ -167,6 +192,54 @@ export default function BroadcastDetailPage() {
   const [resumingScope, setResumingScope] = useState<
     'pending' | 'failed' | null
   >(null);
+  const [metaSpend, setMetaSpend] = useState<MetaSpendState>({ status: 'loading' });
+
+  const fetchMetaSpend = useCallback(async () => {
+    setMetaSpend({ status: 'loading' });
+    try {
+      const res = await fetch(`/api/whatsapp/broadcast/${broadcastId}/spend`);
+      const body = (await res.json().catch(() => ({}))) as {
+        cost?: number;
+        volume?: number;
+        pricing_category?: string;
+        source?: 'meta' | 'estimate';
+        code?: string;
+        meta_error?: string;
+        error?: string;
+      };
+      // API returns 200 with source=estimate when Meta fails but local
+      // rate-card math still produced a charge.
+      if (
+        res.ok &&
+        typeof body.cost === 'number' &&
+        (body.source === 'meta' || body.source === 'estimate')
+      ) {
+        setMetaSpend({
+          status: 'ready',
+          cost: body.cost,
+          volume: typeof body.volume === 'number' ? body.volume : 0,
+          category: body.pricing_category ?? null,
+          source: body.source,
+          hint:
+            body.code === 'token_expired'
+              ? t('spend.tokenExpiredHint')
+              : body.source === 'estimate'
+                ? body.meta_error ?? null
+                : null,
+        });
+        return;
+      }
+      setMetaSpend({
+        status: 'error',
+        message: body.error || body.meta_error || t('spend.unavailable'),
+      });
+    } catch (err) {
+      setMetaSpend({
+        status: 'error',
+        message: err instanceof Error ? err.message : t('spend.unavailable'),
+      });
+    }
+  }, [broadcastId, t]);
 
   const fetchData = useCallback(async () => {
     try {
@@ -192,12 +265,13 @@ export default function BroadcastDetailPage() {
           .range(from, to),
       );
       setRecipients(recs);
+      void fetchMetaSpend();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('notFound'));
     } finally {
       setLoading(false);
     }
-  }, [broadcastId, t]);
+  }, [broadcastId, t, fetchMetaSpend]);
 
   useEffect(() => {
     fetchData();
@@ -465,8 +539,8 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {/* Stats — 6 cards: Total / Sent / Delivered / Read / Replied / Failed */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Stats — same card style for counts + estimated charge */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
         <StatCard
           label={t('stats.totalRecipients')}
           value={broadcast.total_recipients}
@@ -509,7 +583,29 @@ export default function BroadcastDetailPage() {
           icon={<AlertCircle className="h-4 w-4" />}
           color="bg-red-500/10 text-red-400"
         />
+        <StatCard
+          label={t('spend.title')}
+          value={
+            metaSpend.status === 'loading'
+              ? t('spend.loading')
+              : metaSpend.status === 'ready'
+                ? formatInr(metaSpend.cost)
+                : t('spend.unavailable')
+          }
+          icon={<IndianRupee className="h-4 w-4" />}
+          color="bg-amber-500/10 text-amber-400"
+          badge={
+            metaSpend.status === 'ready'
+              ? metaSpend.source === 'meta'
+                ? metaSpend.category ?? t('spend.badge')
+                : t('spend.badgeEstimate')
+              : t('spend.badge')
+          }
+        />
       </div>
+      {metaSpend.status === 'ready' && metaSpend.hint ? (
+        <p className="text-xs text-amber-400/90">{metaSpend.hint}</p>
+      ) : null}
 
       <FunnelChart steps={funnelSteps} />
 
