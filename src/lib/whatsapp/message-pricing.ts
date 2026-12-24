@@ -98,12 +98,16 @@ export function rateFor(
   return META_INR_RATES[market][category];
 }
 
-export function formatInr(amount: number): string {
+/** Rupees for the UI: totals use 2 decimals, per-message rates (`rate: true`) keep up to 4. */
+export function formatInr(
+  amount: number,
+  { rate = false }: { rate?: boolean } = {}
+): string {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
     minimumFractionDigits: 2,
-    maximumFractionDigits: 4,
+    maximumFractionDigits: rate ? 4 : 2,
   }).format(amount);
 }
 

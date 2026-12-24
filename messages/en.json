@@ -1026,7 +1026,8 @@
         "sent": "Sent",
         "delivered": "Delivered",
         "read": "Read",
-        "error": "Error"
+        "error": "Error",
+        "action": "Action"
       },
       "stats": {
         "totalRecipients": "Total Recipients",
@@ -1058,7 +1059,84 @@
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",
       "unknownError": "Unknown error",
-      "unknownContact": "Unknown"
+      "unknownContact": "Unknown",
+      "recipientDialog": {
+        "unknownContact": "Unknown contact",
+        "code": "Code {code}",
+        "metaMessage": "Full message from Meta",
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyFailed": "Could not copy",
+        "timeline": "Timeline",
+        "notRecorded": "Not recorded",
+        "deliveredReceiptMissing": "Meta reported this message as read, so it was delivered — the separate \"delivered\" receipt just wasn't recorded.",
+        "stuckAtSent": "Meta accepted this message but hasn't reported delivery yet. The phone may be offline, or the delivery receipt was not recorded.",
+        "message": "Message",
+        "template": "Template",
+        "emptyValue": "(empty)",
+        "messageId": "WhatsApp message ID",
+        "noMessageId": "Not sent to Meta",
+        "steps": {
+          "queued": "Queued",
+          "sent": "Sent",
+          "delivered": "Delivered",
+          "read": "Read",
+          "replied": "Replied",
+          "failed": "Failed"
+        },
+        "actions": {
+          "doNotRetry": "Don't retry — sending again won't help and can hurt your quality rating.",
+          "retryLater": "Can be retried later — this is usually temporary.",
+          "fixThenRetry": "Fix the cause first, then retry."
+        },
+        "reasons": {
+          "optedOut": {
+            "title": "Opted out of marketing",
+            "explanation": "This person chose to stop receiving marketing messages from your business on WhatsApp."
+          },
+          "ecosystemLimit": {
+            "title": "Meta's per-user marketing limit",
+            "explanation": "Meta limits how many marketing messages one person receives from all businesses. This person already got too many recently, so Meta held this one back."
+          },
+          "undeliverable": {
+            "title": "Message undeliverable",
+            "explanation": "Meta couldn't deliver to this number. It may not be on WhatsApp, or the person may be using an old app version."
+          },
+          "notInAllowedList": {
+            "title": "Number not in allowed list",
+            "explanation": "Your WhatsApp number is in test mode and can only message numbers added to its allowed list in Meta."
+          },
+          "reengagementWindow": {
+            "title": "Outside the 24-hour window",
+            "explanation": "More than 24 hours have passed since this person last messaged you, so only an approved template can be sent."
+          },
+          "mediaDownload": {
+            "title": "Header media problem",
+            "explanation": "Meta couldn't download or use the template's header image, video or document. Check the media URL is public and in a supported format."
+          },
+          "template": {
+            "title": "Template problem",
+            "explanation": "Meta rejected the template — it may be paused, not approved, deleted, or the variables don't match. Check it under Templates."
+          },
+          "rateLimit": {
+            "title": "Rate limit reached",
+            "explanation": "Too many messages were sent too quickly from your number. Meta throttled this one."
+          },
+          "payment": {
+            "title": "Payment issue",
+            "explanation": "Meta couldn't charge the WhatsApp Business Account. Check the payment method in Meta Business Settings."
+          },
+          "invalidPhone": {
+            "title": "Invalid phone number",
+            "explanation": "The contact's phone number is missing or not in international format (country code required), so nothing was sent."
+          },
+          "unknown": {
+            "title": "Send failed",
+            "explanation": "See the full message from Meta below for details."
+          }
+        }
+      },
+      "viewDetails": "View details"
     },
     "new": {
       "title": "New Broadcast",

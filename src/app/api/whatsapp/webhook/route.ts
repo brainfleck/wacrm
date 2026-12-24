@@ -26,6 +26,7 @@ import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import {
   applyBroadcastRecipientStatus,
   flagBroadcastReply,
+  replayParkedBroadcastStatuses,
 } from '@/lib/whatsapp/broadcast-recipient-webhook'
 import {
   handleTemplateWebhookChange,
@@ -456,12 +457,22 @@ async function handleStatusUpdate(
   //    (added in migration 003). The aggregate trigger on
   //    broadcast_recipients re-derives the parent broadcast's
   //    sent/delivered/read/failed counts automatically.
-  await applyBroadcastRecipientStatus(supabaseAdmin(), {
+  const broadcastOutcome = await applyBroadcastRecipientStatus(supabaseAdmin(), {
     whatsappMessageId: status.id,
     status: status.status,
     occurredAt: new Date(parseInt(status.timestamp) * 1000).toISOString(),
     failure,
   })
+
+  //    No row matched yet: replay the parked status in case the sender just stamped it.
+  //    Best-effort, so a replay error never fails the webhook.
+  if (broadcastOutcome === 'skipped' && accountId && advancedMessages.length === 0) {
+    try {
+      await replayParkedBroadcastStatuses(supabaseAdmin(), accountId, status.id)
+    } catch (err) {
+      console.error('[webhook] parked broadcast status replay failed:', err)
+    }
+  }
 
   // 3) Webhook fan-out for messages we store (inbox / API sends).
   //    Runs last so a slow subscriber can't delay the mirrors above.

@@ -44,6 +44,7 @@ import {
 } from '@/lib/broadcast-status';
 import { isBroadcastDeliveryInFlight } from '@/lib/whatsapp/broadcast-delivery-lease';
 import { formatInr } from '@/lib/whatsapp/message-pricing';
+import { RecipientDetailDialog } from '@/components/broadcasts/recipient-detail-dialog';
 import { useTranslations } from 'next-intl';
 
 type MetaSpendState =
@@ -196,6 +197,8 @@ export default function BroadcastDetailPage() {
     'pending' | 'failed' | null
   >(null);
   const [metaSpend, setMetaSpend] = useState<MetaSpendState>({ status: 'loading' });
+  const [selectedRecipient, setSelectedRecipient] =
+    useState<BroadcastRecipient | null>(null);
 
   const fetchMetaSpend = useCallback(async () => {
     setMetaSpend({ status: 'loading' });
@@ -605,7 +608,7 @@ export default function BroadcastDetailPage() {
             failed: metaSpend.failed,
             unit:
               metaSpend.unitCost != null
-                ? formatInr(metaSpend.unitCost)
+                ? formatInr(metaSpend.unitCost, { rate: true })
                 : t('spend.unitUnknown'),
           })}
         </p>
@@ -697,7 +700,7 @@ export default function BroadcastDetailPage() {
                   <TableHead className="text-muted-foreground">{t('table.sent')}</TableHead>
                   <TableHead className="text-muted-foreground">{t('table.delivered')}</TableHead>
                   <TableHead className="text-muted-foreground">{t('table.read')}</TableHead>
-                  <TableHead className="text-muted-foreground">{t('table.error')}</TableHead>
+                  <TableHead className="text-right text-muted-foreground">{t('table.action')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -733,8 +736,17 @@ export default function BroadcastDetailPage() {
                           ? new Date(recipient.read_at).toLocaleString()
                           : '-'}
                       </TableCell>
-                      <TableCell className="max-w-xs truncate text-xs text-red-400">
-                        {recipient.error_message ?? '-'}
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t('viewDetails')}
+                          title={t('viewDetails')}
+                          onClick={() => setSelectedRecipient(recipient)}
+                          className="text-muted-foreground hover:text-foreground"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
                       </TableCell>
                     </TableRow>
                   );
@@ -744,6 +756,13 @@ export default function BroadcastDetailPage() {
           </div>
         )}
       </div>
+
+      <RecipientDetailDialog
+        recipient={selectedRecipient}
+        templateName={broadcast.template_name}
+        templateLanguage={broadcast.template_language}
+        onClose={() => setSelectedRecipient(null)}
+      />
     </div>
   );
 }

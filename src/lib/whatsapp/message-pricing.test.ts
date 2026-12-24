@@ -76,4 +76,15 @@ describe('formatInr', () => {
     expect(formatInr(0.7846)).toMatch(/₹/);
     expect(formatInr(0)).toMatch(/0/);
   });
+
+  it('rounds totals to 2 decimals', () => {
+    expect(formatInr(73.3635)).toBe('₹73.36');
+    expect(formatInr(73)).toBe('₹73.00');
+    expect(formatInr(123456.789)).toBe('₹1,23,456.79');
+  });
+
+  it('keeps up to 4 decimals for a per-message rate', () => {
+    expect(formatInr(0.8631, { rate: true })).toBe('₹0.8631');
+    expect(formatInr(0.8, { rate: true })).toBe('₹0.80');
+  });
 });

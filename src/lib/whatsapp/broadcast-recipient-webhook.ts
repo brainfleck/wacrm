@@ -54,6 +54,86 @@ export async function applyBroadcastRecipientStatus(
   return data && data.length > 0 ? 'updated' : 'skipped';
 }
 
+// Replay order, so a parked `delivered` lands before `read` and both timestamps are kept.
+const REPLAY_ORDER = ['sent', 'delivered', 'read', 'failed'];
+
+interface ParkedStatusRow {
+  status: string;
+  error_code: number | null;
+  error_title: string | null;
+  error_details: string | null;
+  status_at: string | null;
+}
+
+/**
+ * Apply statuses parked in `pending_message_statuses` because they arrived before the row had its wamid.
+ * Called by both the sender and the webhook; safe to run twice. Needs a service-role client.
+ */
+export async function replayParkedBroadcastStatuses(
+  db: SupabaseClient,
+  accountId: string,
+  wamid: string
+): Promise<number> {
+  if (!wamid) return 0;
+
+  const { data: parked, error } = await db
+    .from('pending_message_statuses')
+    .select('status, error_code, error_title, error_details, status_at')
+    .eq('account_id', accountId)
+    .eq('wamid', wamid);
+  if (error) {
+    console.error('[broadcast-status] parked status lookup failed:', error.message);
+    return 0;
+  }
+  const events = (parked ?? []) as ParkedStatusRow[];
+  if (events.length === 0) return 0;
+
+  const { data: rows, error: rowError } = await db
+    .from('broadcast_recipients')
+    .select('id')
+    .eq('whatsapp_message_id', wamid)
+    .limit(1);
+  if (rowError) {
+    console.error('[broadcast-status] recipient lookup failed:', rowError.message);
+    return 0;
+  }
+  // Row not stamped yet: keep the events parked for the sender's replay.
+  if (!rows || rows.length === 0) return 0;
+
+  const ordered = [...events].sort(
+    (a, b) => REPLAY_ORDER.indexOf(a.status) - REPLAY_ORDER.indexOf(b.status)
+  );
+
+  let applied = 0;
+  for (const event of ordered) {
+    const outcome = await applyBroadcastRecipientStatus(db, {
+      whatsappMessageId: wamid,
+      status: event.status,
+      occurredAt: event.status_at ?? new Date().toISOString(),
+      failure:
+        event.status === 'failed' && event.error_code !== null
+          ? {
+              code: event.error_code,
+              title: event.error_title ?? '',
+              details: event.error_details,
+            }
+          : null,
+    });
+    if (outcome === 'updated') applied++;
+  }
+
+  const { error: clearError } = await db
+    .from('pending_message_statuses')
+    .delete()
+    .eq('account_id', accountId)
+    .eq('wamid', wamid);
+  if (clearError) {
+    console.error('[broadcast-status] clearing parked statuses failed:', clearError.message);
+  }
+
+  return applied;
+}
+
 interface LatestBroadcastRecipient {
   id: string;
   status: string;
