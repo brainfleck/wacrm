@@ -27,17 +27,6 @@ vi.mock('@/lib/auth/account', () => ({
     role: 'agent',
     supabase: {
       from: (table: string) => {
-        if (table === 'whatsapp_config') {
-          const chain = {
-            select: () => chain,
-            eq: () => chain,
-            single: async () => ({
-              data: { access_token: 'enc', phone_number_id: 'pn-1' },
-              error: null,
-            }),
-          };
-          return chain;
-        }
         expect(table).toBe('broadcast_recipients');
         return {
           update: (patch: Record<string, unknown>) => {
@@ -88,7 +77,23 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
   },
 }));
 
-vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => ({}) }));
+// The WhatsApp config (with its token) is read with the service-role client.
+vi.mock('@/lib/flows/admin-client', () => ({
+  supabaseAdmin: () => ({
+    from: (table: string) => {
+      expect(table).toBe('whatsapp_config');
+      const chain = {
+        select: () => chain,
+        eq: () => chain,
+        single: async () => ({
+          data: { access_token: 'enc', phone_number_id: 'pn-1' },
+          error: null,
+        }),
+      };
+      return chain;
+    },
+  }),
+}));
 
 vi.mock('@/lib/whatsapp/broadcast-recipient-webhook', () => ({
   replayParkedBroadcastStatuses: async (

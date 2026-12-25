@@ -10,12 +10,15 @@
  */
 
 import { isBusinessScopedUserId } from './wa-identity'
+import { metaApiBase } from './meta-version'
 import { getT } from '@/lib/i18n/translate'
+import { resolveMetaMediaLink } from '@/lib/storage/media-access'
+import { isMediaHeaderKind } from './media-header-types'
+import { isMetaMediaId, parseMetaMediaUrl } from './meta-media-url'
 
 const ti = getT('Validation.interactive')
 
-const META_API_VERSION = 'v21.0'
-const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
+const META_API_BASE = metaApiBase()
 
 export interface MetaSendResult {
   messageId: string
@@ -141,6 +144,53 @@ export async function verifyPhoneNumber(
     await throwMetaError(response, `Meta API error: ${response.status}`)
   }
   return response.json()
+}
+
+export type AppSecretOwnership = 'owner' | 'not_owner' | 'unknown'
+
+const APP_SECRET_CHECK_TIMEOUT_MS = 10_000
+const META_INVALID_TOKEN_CODE = 190
+
+async function fetchAppIdOfToken(accessToken: string): Promise<string | null> {
+  const response = await fetch(`${META_API_BASE}/app?fields=id`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(APP_SECRET_CHECK_TIMEOUT_MS),
+  })
+  if (!response.ok) return null
+  const app = (await response.json()) as { id?: unknown }
+  return typeof app.id === 'string' ? app.id : null
+}
+
+async function inspectTokenAsApp(args: {
+  appId: string
+  appSecret: string
+  accessToken: string
+}): Promise<AppSecretOwnership> {
+  const { appId, appSecret, accessToken } = args
+  const params = new URLSearchParams({ input_token: accessToken })
+  const response = await fetch(`${META_API_BASE}/debug_token?${params}`, {
+    headers: { Authorization: `Bearer ${appId}|${appSecret}` },
+    signal: AbortSignal.timeout(APP_SECRET_CHECK_TIMEOUT_MS),
+  })
+  if (!response.ok) {
+    const error = await readMetaError(response, `Meta API error: ${response.status}`)
+    return error.code === META_INVALID_TOKEN_CODE ? 'not_owner' : 'unknown'
+  }
+  const inspection = (await response.json()) as { data?: { app_id?: unknown } }
+  return inspection.data?.app_id === appId ? 'owner' : 'unknown'
+}
+
+export async function checkAppSecretOwnsToken(args: {
+  accessToken: string
+  appSecret: string
+}): Promise<AppSecretOwnership> {
+  try {
+    const appId = await fetchAppIdOfToken(args.accessToken)
+    if (!appId) return 'unknown'
+    return await inspectTokenAsApp({ ...args, appId })
+  } catch {
+    return 'unknown'
+  }
 }
 
 export async function getPhoneNumberHealth(
@@ -377,6 +427,52 @@ function recipientFields(to: string): Record<string, unknown> {
     : { recipient_type: 'individual', to }
 }
 
+/** POST to `/messages`; throws `MetaApiError` on non-2xx. */
+async function postToMessagesEndpoint(
+  phoneNumberId: string,
+  accessToken: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  return response
+}
+
+interface PostMessageArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  /** Meta message type; the payload is sent under the key of the same name. */
+  type: string
+  payload: unknown
+  contextMessageId?: string
+}
+
+/** Wrap `payload` in Meta's message envelope, send it, return the message id. */
+async function postMessage(args: PostMessageArgs): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, type, payload, contextMessageId } = args
+  const body: Record<string, unknown> = {
+    messaging_product: 'whatsapp',
+    ...recipientFields(to),
+    type,
+    [type]: payload,
+  }
+  if (contextMessageId) body.context = { message_id: contextMessageId }
+  const response = await postToMessagesEndpoint(phoneNumberId, accessToken, body)
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
 export interface SendTextMessageArgs {
   phoneNumberId: string
   accessToken: string
@@ -395,29 +491,14 @@ export async function sendTextMessage(
   args: SendTextMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, text, contextMessageId } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const body: Record<string, unknown> = {
-    messaging_product: 'whatsapp',
-    ...recipientFields(to),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
     type: 'text',
-    text: { body: text },
-  }
-  if (contextMessageId) {
-    body.context = { message_id: contextMessageId }
-  }
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
+    payload: { body: text },
+    contextMessageId,
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 export type MediaKind = 'image' | 'video' | 'document' | 'audio'
@@ -426,8 +507,8 @@ export interface SendMediaMessageArgs {
   phoneNumberId: string
   accessToken: string
   to: string
+  accountId: string
   kind: MediaKind
-  /** Public URL Meta fetches at send time. */
   link: string
   /** Optional caption — Meta caps at 1024 chars. Documents + images + videos accept it; audio does NOT. */
   caption?: string
@@ -437,7 +518,7 @@ export interface SendMediaMessageArgs {
 }
 
 /**
- * Send an image, video, document, or audio (voice note) via a public URL.
+ * Send an image, video, document, or audio (voice note) via a URL.
  *
  * Used by the Flows engine's `send_media` node and the inbox composer's
  * agent-initiated media sends. Mirrors `sendTextMessage` — single fetch,
@@ -451,38 +532,22 @@ export interface SendMediaMessageArgs {
 export async function sendMediaMessage(
   args: SendMediaMessageArgs,
 ): Promise<MetaSendResult> {
-  const { phoneNumberId, accessToken, to, kind, link, caption, filename, contextMessageId } = args
+  const { phoneNumberId, accessToken, to, accountId, kind, link, caption, filename, contextMessageId } = args
   if (!link) throw new Error('sendMediaMessage requires a link.')
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
-  // Audio accepts neither caption nor filename per Meta's spec — adding
-  // either yields a 400. image/video/document accept a caption; only
-  // document accepts a filename.
-  const media: Record<string, unknown> = { link }
+  // Meta 400s on audio captions/filenames; only documents take a filename.
+  const media: Record<string, unknown> = { link: await resolveMetaMediaLink(link, accountId) }
   if (caption && kind !== 'audio') media.caption = caption
   if (kind === 'document' && filename) media.filename = filename
 
-  const body: Record<string, unknown> = {
-    messaging_product: 'whatsapp',
-    ...recipientFields(to),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
     type: kind,
-    [kind]: media,
-  }
-  if (contextMessageId) body.context = { message_id: contextMessageId }
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
+    payload: media,
+    contextMessageId,
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 import type { MessageTemplate } from '@/types'
@@ -491,10 +556,23 @@ import {
   type SendTimeParams,
 } from './template-send-builder'
 
+async function resolveTemplateHeaderLink(
+  template: MessageTemplate,
+  messageParams: SendTimeParams | undefined,
+  accountId: string,
+): Promise<string | undefined> {
+  const link = messageParams?.headerMediaUrl ?? template.header_media_url ?? undefined
+  if (!link || messageParams?.headerMediaId || !isMediaHeaderKind(template.header_type)) {
+    return messageParams?.headerMediaUrl
+  }
+  return resolveMetaMediaLink(link, accountId)
+}
+
 export interface SendTemplateMessageArgs {
   phoneNumberId: string
   accessToken: string
   to: string
+  accountId: string
   templateName: string
   language?: string
   /**
@@ -540,6 +618,7 @@ export async function sendTemplateMessage(
     phoneNumberId,
     accessToken,
     to,
+    accountId,
     templateName,
     language = 'en_US',
     params,
@@ -547,7 +626,6 @@ export async function sendTemplateMessage(
     messageParams,
     contextMessageId,
   } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
   const templatePayload: Record<string, unknown> = {
     name: templateName,
@@ -560,7 +638,7 @@ export async function sendTemplateMessage(
       // `messageParams.body` so the new path covers them too.
       body: messageParams?.body ?? params,
       headerText: messageParams?.headerText,
-      headerMediaUrl: messageParams?.headerMediaUrl,
+      headerMediaUrl: await resolveTemplateHeaderLink(template, messageParams, accountId),
       headerMediaId: messageParams?.headerMediaId,
       buttonParams: messageParams?.buttonParams,
     })
@@ -577,29 +655,14 @@ export async function sendTemplateMessage(
     ]
   }
 
-  const body: Record<string, unknown> = {
-    messaging_product: 'whatsapp',
-    ...recipientFields(to),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
     type: 'template',
-    template: templatePayload,
-  }
-  if (contextMessageId) {
-    body.context = { message_id: contextMessageId }
-  }
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
+    payload: templatePayload,
+    contextMessageId,
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 // ============================================================
@@ -840,25 +903,13 @@ export async function sendReactionMessage(
   args: SendReactionMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, targetMessageId, emoji } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp',
-      ...recipientFields(to),
-      type: 'reaction',
-      reaction: { message_id: targetMessageId, emoji },
-    }),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
+    type: 'reaction',
+    payload: { message_id: targetMessageId, emoji },
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 // ============================================================
@@ -891,23 +942,12 @@ export async function sendTypingIndicator(
   args: SendTypingIndicatorArgs
 ): Promise<void> {
   const { phoneNumberId, accessToken, messageId } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp',
-      status: 'read',
-      message_id: messageId,
-      typing_indicator: { type: 'text' },
-    }),
+  await postToMessagesEndpoint(phoneNumberId, accessToken, {
+    messaging_product: 'whatsapp',
+    status: 'read',
+    message_id: messageId,
+    typing_indicator: { type: 'text' },
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
 }
 
 // ============================================================
@@ -1015,28 +1055,14 @@ export async function sendInteractiveButtons(
   if (headerText) interactive.header = { type: 'text', text: headerText }
   if (footerText) interactive.footer = { text: footerText }
 
-  const body: Record<string, unknown> = {
-    messaging_product: 'whatsapp',
-    ...recipientFields(to),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
     type: 'interactive',
-    interactive,
-  }
-  if (contextMessageId) body.context = { message_id: contextMessageId }
-
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
+    payload: interactive,
+    contextMessageId,
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 export interface InteractiveListRow {
@@ -1146,28 +1172,14 @@ export async function sendInteractiveList(
   if (headerText) interactive.header = { type: 'text', text: headerText }
   if (footerText) interactive.footer = { text: footerText }
 
-  const body: Record<string, unknown> = {
-    messaging_product: 'whatsapp',
-    ...recipientFields(to),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
     type: 'interactive',
-    interactive,
-  }
-  if (contextMessageId) body.context = { message_id: contextMessageId }
-
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
+    payload: interactive,
+    contextMessageId,
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 function validateInteractiveBody(bodyText: string): void {
@@ -1218,6 +1230,7 @@ export async function getMediaUrl(
   args: GetMediaUrlArgs
 ): Promise<{ url: string; mimeType: string; fileSize: number | null }> {
   const { mediaId, accessToken } = args
+  if (!isMetaMediaId(mediaId)) throw new Error('Invalid Meta media id')
   const response = await fetch(`${META_API_BASE}/${mediaId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -1239,24 +1252,148 @@ export async function getMediaUrl(
 export interface DownloadMediaArgs {
   downloadUrl: string
   accessToken: string
+  maxBytes?: number
+}
+
+export const META_MEDIA_MAX_BYTES = 100 * 1024 * 1024
+const META_MEDIA_TIMEOUT_MS = 60_000
+const META_MEDIA_STREAM_TIMEOUT_MS = 10 * 60_000
+const META_MEDIA_MAX_REDIRECTS = 3
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+
+export class MediaTooLargeError extends Error {
+  constructor(readonly maxBytes: number) {
+    super(`Media exceeds ${maxBytes} bytes`)
+    this.name = 'MediaTooLargeError'
+  }
+}
+
+function declaredContentLength(response: Response): number | null {
+  const header = response.headers.get('content-length')
+  if (header === null || header.trim() === '') return null
+  const length = Number(header)
+  return Number.isSafeInteger(length) && length >= 0 ? length : null
+}
+
+async function readBodyCapped(response: Response, maxBytes: number): Promise<Buffer> {
+  const declared = declaredContentLength(response)
+  if (declared !== null && declared > maxBytes) {
+    await response.body?.cancel()
+    throw new MediaTooLargeError(maxBytes)
+  }
+  if (!response.body) return Buffer.alloc(0)
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel()
+      throw new MediaTooLargeError(maxBytes)
+    }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks, total)
+}
+
+async function fetchMetaMedia(
+  downloadUrl: string,
+  accessToken: string,
+  signal: AbortSignal,
+): Promise<Response> {
+  let url = parseMetaMediaUrl(downloadUrl)
+  for (let redirects = 0; ; redirects++) {
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      redirect: 'manual',
+      signal,
+    })
+    if (REDIRECT_STATUSES.has(response.status)) {
+      const location = response.headers.get('location')
+      await response.body?.cancel()
+      if (!location || redirects >= META_MEDIA_MAX_REDIRECTS) {
+        throw new Error('Media download redirect could not be followed')
+      }
+      url = parseMetaMediaUrl(location, url.toString())
+      continue
+    }
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw new Error(`Media download failed: ${response.status}`)
+    }
+    return response
+  }
+}
+
+function mediaContentType(response: Response): string {
+  return response.headers.get('content-type') || 'application/octet-stream'
 }
 
 /**
  * Fetch the binary bytes for a media URL obtained from getMediaUrl.
- * Step two of the media-proxy flow.
  */
 export async function downloadMedia(
   args: DownloadMediaArgs
 ): Promise<{ buffer: Buffer; contentType: string }> {
-  const { downloadUrl, accessToken } = args
-  const response = await fetch(downloadUrl, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+  const { accessToken, maxBytes = META_MEDIA_MAX_BYTES } = args
+  const signal = AbortSignal.timeout(META_MEDIA_TIMEOUT_MS)
+  const response = await fetchMetaMedia(args.downloadUrl, accessToken, signal)
+  const buffer = await readBodyCapped(response, maxBytes)
+  return { buffer, contentType: mediaContentType(response) }
+}
+
+export interface MediaStream {
+  stream: ReadableStream<Uint8Array>
+  contentType: string
+  contentLength: number | null
+}
+
+function capStreamBytes(maxBytes: number): TransformStream<Uint8Array, Uint8Array> {
+  let total = 0
+  return new TransformStream({
+    transform(chunk, controller) {
+      total += chunk.byteLength
+      if (total > maxBytes) {
+        controller.error(new MediaTooLargeError(maxBytes))
+        return
+      }
+      controller.enqueue(chunk)
+    },
   })
-  if (!response.ok) {
-    throw new Error(`Media download failed: ${response.status}`)
+}
+
+export async function openMediaStream(args: DownloadMediaArgs): Promise<MediaStream> {
+  const { accessToken, maxBytes = META_MEDIA_MAX_BYTES } = args
+  const headersDeadline = new AbortController()
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(META_MEDIA_STREAM_TIMEOUT_MS),
+    headersDeadline.signal,
+  ])
+  const headersTimer = setTimeout(
+    () => headersDeadline.abort(new DOMException('Media download timed out', 'TimeoutError')),
+    META_MEDIA_TIMEOUT_MS,
+  )
+
+  let response: Response
+  try {
+    response = await fetchMetaMedia(args.downloadUrl, accessToken, signal)
+  } finally {
+    clearTimeout(headersTimer)
   }
-  const contentType =
-    response.headers.get('content-type') || 'application/octet-stream'
-  const buffer = Buffer.from(await response.arrayBuffer())
-  return { buffer, contentType }
+
+  const declared = declaredContentLength(response)
+  if (declared !== null && declared > maxBytes) {
+    await response.body?.cancel()
+    throw new MediaTooLargeError(maxBytes)
+  }
+
+  const body = response.body ?? new ReadableStream<Uint8Array>({ start: (controller) => controller.close() })
+
+  return {
+    stream: body.pipeThrough(capStreamBytes(maxBytes)),
+    contentType: mediaContentType(response),
+    contentLength: response.headers.has('content-encoding') ? null : declared,
+  }
 }

@@ -5,6 +5,8 @@ let signedIn = true
 
 const configInserts: Record<string, unknown>[] = []
 const configUpdates: Record<string, unknown>[] = []
+const serviceRoleConfigScopes: [string, unknown][] = []
+let userClientConfigWrites = 0
 let configDeletes = 0
 
 const STORED_CONFIG = {
@@ -17,8 +19,9 @@ const STORED_CONFIG = {
   verify_token: null,
 }
 
-let storedConfig: Omit<typeof STORED_CONFIG, 'registered_at'> & {
+let storedConfig: Omit<typeof STORED_CONFIG, 'registered_at' | 'verify_token'> & {
   registered_at: string | null
+  verify_token: string | null
 } | null = null
 
 function makeSupabaseMock() {
@@ -42,12 +45,12 @@ function makeSupabaseMock() {
     const b: Record<string, unknown> = {}
     const chain = () => b
     for (const m of ['select', 'eq', 'neq']) b[m] = vi.fn(chain)
-    b.insert = vi.fn((row: Record<string, unknown>) => {
-      if (table === 'whatsapp_config') configInserts.push(row)
+    b.insert = vi.fn(() => {
+      if (table === 'whatsapp_config') userClientConfigWrites += 1
       return b
     })
-    b.update = vi.fn((patch: Record<string, unknown>) => {
-      if (table === 'whatsapp_config') configUpdates.push(patch)
+    b.update = vi.fn(() => {
+      if (table === 'whatsapp_config') userClientConfigWrites += 1
       return b
     })
     b.delete = vi.fn(() => {
@@ -82,11 +85,34 @@ const serviceRole = vi.hoisted(() => ({ lookups: 0 }))
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: vi.fn(() => ({
-    from: vi.fn(() => {
+    from: vi.fn((table: string) => {
       serviceRole.lookups += 1
       const b: Record<string, unknown> = {}
-      for (const m of ['select', 'eq', 'neq']) b[m] = vi.fn(() => b)
-      b.maybeSingle = vi.fn(async () => ({ data: null, error: null }))
+      let sawNeq = false
+      b.select = vi.fn(() => b)
+      b.neq = vi.fn(() => {
+        sawNeq = true
+        return b
+      })
+      b.eq = vi.fn((column: string, value: unknown) => {
+        if (table === 'whatsapp_config') serviceRoleConfigScopes.push([column, value])
+        return b
+      })
+      b.insert = vi.fn((row: Record<string, unknown>) => {
+        if (table === 'whatsapp_config') configInserts.push(row)
+        return b
+      })
+      b.update = vi.fn((patch: Record<string, unknown>) => {
+        if (table === 'whatsapp_config') configUpdates.push(patch)
+        return b
+      })
+      const read = () =>
+        table === 'whatsapp_config' && !sawNeq
+          ? { data: storedConfig, error: null }
+          : { data: null, error: null }
+      b.single = vi.fn(async () => read())
+      b.maybeSingle = vi.fn(async () => read())
+      b.then = (resolve: (v: unknown) => unknown) => resolve({ data: null, error: null })
       return b
     }),
   })),
@@ -143,6 +169,8 @@ beforeEach(() => {
   configInserts.length = 0
   configUpdates.length = 0
   configDeletes = 0
+  serviceRoleConfigScopes.length = 0
+  userClientConfigWrites = 0
   serviceRole.lookups = 0
   supabaseMock = makeSupabaseMock()
   for (const fn of Object.values(meta)) fn.mockClear()
@@ -185,6 +213,27 @@ describe('POST /api/whatsapp/config', () => {
     expect(meta.subscribeWabaToApp).toHaveBeenCalledTimes(1)
     expect(configInserts).toHaveLength(1)
     expect(configInserts[0]).toMatchObject({ account_id: 'acct-1', user_id: 'user-1' })
+  })
+})
+
+describe('POST /api/whatsapp/config write path', () => {
+  it('inserts a new config through the service role, never the caller session', async () => {
+    const res = await saveConfig()
+
+    expect(res.status).toBe(200)
+    expect(configInserts).toHaveLength(1)
+    expect(userClientConfigWrites).toBe(0)
+  })
+
+  it('updates an existing config through the service role, scoped to the caller account', async () => {
+    storedConfig = { ...STORED_CONFIG, registered_at: null }
+
+    const res = await saveConfig()
+
+    expect(res.status).toBe(200)
+    expect(configUpdates).toHaveLength(1)
+    expect(userClientConfigWrites).toBe(0)
+    expect(serviceRoleConfigScopes).toContainEqual(['account_id', 'acct-1'])
   })
 })
 
@@ -264,5 +313,17 @@ describe('GET /api/whatsapp/config', () => {
     expect(body.connected).toBe(true)
     expect(JSON.stringify(body)).not.toContain('plaintext-token')
     expect(JSON.stringify(body)).not.toContain('enc-token')
+  })
+
+  it.each([
+    ['enc-verify', true],
+    [null, false],
+  ])('says whether a verify token is saved without returning it (%s)', async (saved, expected) => {
+    storedConfig = { ...STORED_CONFIG, verify_token: saved }
+
+    const body = await (await GET()).json()
+
+    expect(body.has_verify_token).toBe(expected)
+    expect(JSON.stringify(body)).not.toContain('enc-verify')
   })
 })

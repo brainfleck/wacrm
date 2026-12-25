@@ -64,7 +64,6 @@ interface PlannedRecipient {
 
 export interface BroadcastPlan {
   broadcastId: string;
-  /** Scopes the parked-status replay after each send. */
   accountId: string;
   templateName: string;
   templateLanguage: string;
@@ -282,6 +281,7 @@ export async function deliverBroadcast(
           phoneNumberId: plan.phoneNumberId,
           accessToken: plan.accessToken,
           to: variant,
+          accountId: plan.accountId,
           templateName: plan.templateName,
           language: plan.templateLanguage,
           template: plan.templateRow ?? undefined,

@@ -28,6 +28,7 @@ function failureMessage(failure: RecipientStatusFailure): string {
 
 export async function applyBroadcastRecipientStatus(
   db: SupabaseClient,
+  accountId: string,
   event: RecipientStatusEvent
 ): Promise<RecipientStatusOutcome> {
   if (!isRecipientStatus(event.status)) return 'skipped';
@@ -40,10 +41,25 @@ export async function applyBroadcastRecipientStatus(
   if (event.status === 'read') update.read_at = event.occurredAt;
   if (event.failure) update.error_message = failureMessage(event.failure);
 
+  const { data: owned, error: lookupError } = await db
+    .from('broadcast_recipients')
+    .select('id, broadcasts!inner(account_id)')
+    .eq('whatsapp_message_id', event.whatsappMessageId)
+    .eq('broadcasts.account_id', accountId);
+
+  if (lookupError) {
+    console.error('Error finding broadcast recipient for status:', lookupError);
+    return 'error';
+  }
+  if (!owned || owned.length === 0) return 'skipped';
+
   const { data, error } = await db
     .from('broadcast_recipients')
     .update(update)
-    .eq('whatsapp_message_id', event.whatsappMessageId)
+    .in(
+      'id',
+      owned.map((recipient) => recipient.id)
+    )
     .in('status', predecessors)
     .select('id');
 
@@ -90,8 +106,9 @@ export async function replayParkedBroadcastStatuses(
 
   const { data: rows, error: rowError } = await db
     .from('broadcast_recipients')
-    .select('id')
+    .select('id, broadcasts!inner(account_id)')
     .eq('whatsapp_message_id', wamid)
+    .eq('broadcasts.account_id', accountId)
     .limit(1);
   if (rowError) {
     console.error('[broadcast-status] recipient lookup failed:', rowError.message);
@@ -106,7 +123,7 @@ export async function replayParkedBroadcastStatuses(
 
   let applied = 0;
   for (const event of ordered) {
-    const outcome = await applyBroadcastRecipientStatus(db, {
+    const outcome = await applyBroadcastRecipientStatus(db, accountId, {
       whatsappMessageId: wamid,
       status: event.status,
       occurredAt: event.status_at ?? new Date().toISOString(),

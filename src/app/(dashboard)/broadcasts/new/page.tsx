@@ -15,6 +15,7 @@ import {
   clearBroadcastGroupIds,
   peekBroadcastGroupIds,
 } from '@/lib/broadcast-selected-groups';
+import type { AudienceConfig } from '@/lib/broadcast-audience';
 import { Check } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -33,19 +34,7 @@ export default function NewBroadcastPage() {
 
   const [currentStep, setCurrentStep] = useState(0);
   const [template, setTemplate] = useState<MessageTemplate | null>(null);
-  const [audience, setAudience] = useState<{
-    type: 'all' | 'tags' | 'groups' | 'custom_field' | 'csv';
-    tagIds?: string[];
-    groupIds?: string[];
-    customField?: {
-      fieldId: string;
-      operator: 'is' | 'is_not' | 'contains';
-      value: string;
-    };
-    csvContacts?: { phone: string; name?: string }[];
-    excludeTagIds?: string[];
-    excludeGroupIds?: string[];
-  }>({ type: 'all' });
+  const [audience, setAudience] = useState<AudienceConfig>({ type: 'all' });
   const [variables, setVariables] = useState<
     Record<string, { type: 'static' | 'field' | 'custom_field'; value: string }>
   >({});
@@ -74,6 +63,7 @@ export default function NewBroadcastPage() {
           csvContacts: audience.csvContacts,
           excludeTagIds: audience.excludeTagIds,
           excludeGroupIds: audience.excludeGroupIds,
+          countryCode: audience.countryCode,
         },
         variables,
         headerMediaUrl,
@@ -130,6 +120,7 @@ export default function NewBroadcastPage() {
         groupIds: audience.groupIds,
         excludeTagIds: audience.excludeTagIds,
         excludeGroupIds: audience.excludeGroupIds,
+        countryCode: audience.countryCode,
       },
       status: 'draft',
       total_recipients: 0,

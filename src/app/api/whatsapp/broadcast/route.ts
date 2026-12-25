@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api'
 import { decrypt } from '@/lib/whatsapp/encryption'
@@ -16,7 +17,6 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
-import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { replayParkedBroadcastStatuses } from '@/lib/whatsapp/broadcast-recipient-webhook'
 
 const t = getT('Api')
@@ -171,7 +171,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const { data: config, error: configError } = await supabase
+    const { data: config, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
       .select('*')
       .eq('account_id', accountId)
@@ -250,6 +250,7 @@ export async function POST(request: Request) {
             phoneNumberId: config.phone_number_id,
             accessToken,
             to: variant,
+            accountId,
             templateName: template_name,
             language: resolvedTemplate.language,
             template: templateRow ?? undefined,

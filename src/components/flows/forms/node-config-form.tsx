@@ -619,6 +619,8 @@ function ConditionForm({
 }) {
   const tags = useUserTags();
 
+  const tContact = useTranslations("Contacts.detailView");
+
   const subject = cfg.subject ?? "var";
   const operator = cfg.operator ?? "equals";
   const showValue = operator === "equals" || operator === "contains";
@@ -677,10 +679,10 @@ function ConditionForm({
                 <SelectValue placeholder={t("pickField")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="name">name</SelectItem>
-                <SelectItem value="email">email</SelectItem>
-                <SelectItem value="phone">phone</SelectItem>
-                <SelectItem value="company">company</SelectItem>
+                <SelectItem value="name">{tContact("name")}</SelectItem>
+                <SelectItem value="email">{tContact("email")}</SelectItem>
+                <SelectItem value="phone">{tContact("phone")}</SelectItem>
+                <SelectItem value="company">{tContact("company")}</SelectItem>
               </SelectContent>
             </Select>
           ) : (
@@ -886,7 +888,7 @@ const MEDIA_ACCEPT: Record<NonNullable<SendMediaCfg["media_type"]>, string> = {
     "application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain",
 };
 
-const FLOW_MEDIA_BUCKET = "flow-media";
+const FLOW_MEDIA_BUCKET = "flow-media" as const;
 
 function SendMediaForm({
   cfg,
@@ -922,11 +924,11 @@ function SendMediaForm({
       try {
         // Account-scoped upload (path `account-<id>/...`) — see
         // uploadAccountMedia + migration 020's flow-media RLS policy.
-        const { publicUrl } = await uploadAccountMedia(FLOW_MEDIA_BUCKET, file);
+        const { mediaUrl } = await uploadAccountMedia(FLOW_MEDIA_BUCKET, file);
         // Patch all fields in one call so the form doesn't re-render
         // with a half-uploaded state.
         onUpdateConfig({
-          media_url: publicUrl,
+          media_url: mediaUrl,
           filename: file.name,
         });
         toast.success(t("fileUploaded"));
