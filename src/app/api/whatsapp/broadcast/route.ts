@@ -16,14 +16,20 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
+import { supabaseAdmin } from '@/lib/flows/admin-client'
+import { replayParkedBroadcastStatuses } from '@/lib/whatsapp/broadcast-recipient-webhook'
 
 const t = getT('Api')
 
 interface BroadcastResult {
   phone: string
+  /** Echo of the caller's `recipient_id`, when one was sent. */
+  recipient_id?: string
   status: 'sent' | 'failed'
   whatsapp_message_id?: string
   error?: string
+  /** Outcome already written to the recipient row; caller must not write it again. */
+  recorded?: boolean
 }
 
 /**
@@ -50,6 +56,8 @@ interface BroadcastResult {
  */
 interface NewRecipient {
   phone: string
+  /** Recipient row to stamp as soon as Meta answers, so early webhooks can match it. */
+  recipient_id?: string
   /** Body variable values, one per {{N}}. Legacy field. */
   params?: string[]
   /**
@@ -61,15 +69,55 @@ interface NewRecipient {
   messageParams?: SendTimeParams
 }
 
+type RouteSupabase = Awaited<ReturnType<typeof requireRole>>['supabase']
+
+/** Write a send's outcome to its recipient row (pending rows only, so nothing is rewound). */
+async function recordOutcome(
+  supabase: RouteSupabase,
+  accountId: string,
+  recipientId: string,
+  outcome: { messageId: string } | { error: string }
+): Promise<boolean> {
+  const patch =
+    'messageId' in outcome
+      ? {
+          status: 'sent',
+          sent_at: new Date().toISOString(),
+          whatsapp_message_id: outcome.messageId,
+          error_message: null,
+        }
+      : { status: 'failed', error_message: outcome.error }
+
+  const { error } = await supabase
+    .from('broadcast_recipients')
+    .update(patch)
+    .eq('id', recipientId)
+    .eq('status', 'pending')
+  if (error) {
+    console.error('[broadcast] recording recipient outcome failed:', error.message)
+    return false
+  }
+
+  if ('messageId' in outcome) {
+    // Apply any statuses Meta sent before the row had its wamid.
+    try {
+      await replayParkedBroadcastStatuses(supabaseAdmin(), accountId, outcome.messageId)
+    } catch (err) {
+      console.error('[broadcast] parked status replay failed:', err)
+    }
+  }
+  return true
+}
+
 export async function POST(request: Request) {
   try {
     // Requires the 'agent' role — `canSendMessages` in lib/auth/roles is
     // explicit that running broadcasts is a write operation and that
     // viewers are read-only.
     //
-    // This endpoint writes NOTHING to the database: it reads the config
-    // and template, then calls Meta directly. So unlike the rest of the
-    // app there was no RLS policy backstopping a missing role check —
+    // The only database write here is stamping send outcomes onto
+    // `broadcast_recipients` rows (RLS-guarded, user client); the Meta
+    // send itself has no RLS policy backstopping a missing role check —
     // resolving `account_id` straight off the profile (which only needs
     // 'viewer') was the ONLY gate, and it let a viewer blast a template
     // to arbitrary phone numbers from the account's WhatsApp number.
@@ -170,11 +218,21 @@ export async function POST(request: Request) {
     for (const recipient of recipients) {
       const sanitized = sanitizePhoneForMeta(recipient.phone)
 
+      const recipientId =
+        typeof recipient.recipient_id === 'string' && recipient.recipient_id
+          ? recipient.recipient_id
+          : undefined
+
       if (!isValidE164(sanitized)) {
+        const error = t('broadcast.invalidPhoneFormat')
         results.push({
           phone: recipient.phone,
+          recipient_id: recipientId,
           status: 'failed',
-          error: t('broadcast.invalidPhoneFormat'),
+          error,
+          recorded: recipientId
+            ? await recordOutcome(supabase, accountId, recipientId, { error })
+            : false,
         })
         failedCount++
         continue
@@ -216,8 +274,14 @@ export async function POST(request: Request) {
       if (sentMessageId) {
         results.push({
           phone: recipient.phone,
+          recipient_id: recipientId,
           status: 'sent',
           whatsapp_message_id: sentMessageId,
+          recorded: recipientId
+            ? await recordOutcome(supabase, accountId, recipientId, {
+                messageId: sentMessageId,
+              })
+            : false,
         })
         sentCount++
       } else {
@@ -225,10 +289,15 @@ export async function POST(request: Request) {
           `Failed to send broadcast to ${recipient.phone}:`,
           lastError
         )
+        const error = lastError || t('common.unknownError')
         results.push({
           phone: recipient.phone,
+          recipient_id: recipientId,
           status: 'failed',
-          error: lastError || t('common.unknownError'),
+          error,
+          recorded: recipientId
+            ? await recordOutcome(supabase, accountId, recipientId, { error })
+            : false,
         })
         failedCount++
       }

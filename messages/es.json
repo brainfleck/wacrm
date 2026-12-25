@@ -1026,7 +1026,8 @@
         "sent": "Enviado",
         "delivered": "Entregado",
         "read": "Leído",
-        "error": "Error"
+        "error": "Error",
+        "action": "Acción"
       },
       "stats": {
         "totalRecipients": "Total de destinatarios",
@@ -1058,7 +1059,84 @@
       "toastResumeStartedCapped": "Enviando a {count} destinatarios en segundo plano. Otros {remaining} necesitarán otra ejecución.",
       "toastResumeFailed": "No se pudo reanudar: {error}",
       "unknownError": "Error desconocido",
-      "unknownContact": "Desconocido"
+      "unknownContact": "Desconocido",
+      "recipientDialog": {
+        "unknownContact": "Contacto desconocido",
+        "code": "Código {code}",
+        "metaMessage": "Mensaje completo de Meta",
+        "copy": "Copiar",
+        "copied": "Copiado",
+        "copyFailed": "No se pudo copiar",
+        "timeline": "Cronología",
+        "notRecorded": "Sin registro",
+        "deliveredReceiptMissing": "Meta informó que este mensaje fue leído, así que sí se entregó; solo no se registró el aviso de \"entregado\".",
+        "stuckAtSent": "Meta aceptó este mensaje pero aún no informó la entrega. El teléfono puede estar apagado o no se registró el aviso de entrega.",
+        "message": "Mensaje",
+        "template": "Plantilla",
+        "emptyValue": "(vacío)",
+        "messageId": "ID de mensaje de WhatsApp",
+        "noMessageId": "No enviado a Meta",
+        "steps": {
+          "queued": "En cola",
+          "sent": "Enviado",
+          "delivered": "Entregado",
+          "read": "Leído",
+          "replied": "Respondido",
+          "failed": "Fallido"
+        },
+        "actions": {
+          "doNotRetry": "No reintentes: volver a enviar no ayudará y puede afectar tu calificación de calidad.",
+          "retryLater": "Se puede reintentar más tarde; suele ser temporal.",
+          "fixThenRetry": "Corrige la causa primero y luego reintenta."
+        },
+        "reasons": {
+          "optedOut": {
+            "title": "Se dio de baja del marketing",
+            "explanation": "Esta persona decidió dejar de recibir mensajes de marketing de tu empresa en WhatsApp."
+          },
+          "ecosystemLimit": {
+            "title": "Límite de marketing por usuario de Meta",
+            "explanation": "Meta limita cuántos mensajes de marketing recibe una persona de todas las empresas. Esta persona ya recibió demasiados recientemente, así que Meta retuvo este."
+          },
+          "undeliverable": {
+            "title": "Mensaje no entregable",
+            "explanation": "Meta no pudo entregar a este número. Puede que no tenga WhatsApp o que use una versión antigua de la app."
+          },
+          "notInAllowedList": {
+            "title": "Número fuera de la lista permitida",
+            "explanation": "Tu número de WhatsApp está en modo de prueba y solo puede escribir a números agregados a su lista permitida en Meta."
+          },
+          "reengagementWindow": {
+            "title": "Fuera de la ventana de 24 horas",
+            "explanation": "Pasaron más de 24 horas desde el último mensaje de esta persona, así que solo se puede enviar una plantilla aprobada."
+          },
+          "mediaDownload": {
+            "title": "Problema con el multimedia del encabezado",
+            "explanation": "Meta no pudo descargar o usar la imagen, video o documento del encabezado. Verifica que la URL sea pública y de un formato compatible."
+          },
+          "template": {
+            "title": "Problema con la plantilla",
+            "explanation": "Meta rechazó la plantilla: puede estar pausada, no aprobada, eliminada o las variables no coinciden. Revísala en Plantillas."
+          },
+          "rateLimit": {
+            "title": "Límite de velocidad alcanzado",
+            "explanation": "Se enviaron demasiados mensajes muy rápido desde tu número. Meta limitó este."
+          },
+          "payment": {
+            "title": "Problema de pago",
+            "explanation": "Meta no pudo cobrar a la cuenta de WhatsApp Business. Revisa el método de pago en la configuración de Meta Business."
+          },
+          "invalidPhone": {
+            "title": "Número de teléfono no válido",
+            "explanation": "El teléfono del contacto falta o no está en formato internacional (se requiere código de país), así que no se envió nada."
+          },
+          "unknown": {
+            "title": "Error de envío",
+            "explanation": "Consulta abajo el mensaje completo de Meta para más detalles."
+          }
+        }
+      },
+      "viewDetails": "Ver detalles"
     },
     "new": {
       "title": "Nueva difusión",

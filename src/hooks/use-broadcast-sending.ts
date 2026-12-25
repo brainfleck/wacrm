@@ -104,9 +104,12 @@ function heldLeaseOrThrow(result: DeliveryLeaseResult): string {
 
 interface BroadcastApiResult {
   phone: string;
+  recipient_id?: string;
   status: 'sent' | 'failed';
   whatsapp_message_id?: string;
   error?: string;
+  /** The route already wrote this outcome onto the recipient row. */
+  recorded?: boolean;
 }
 
 /** contactId → (customFieldId → value). */
@@ -473,6 +476,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         const apiRecipients = batch
           .filter((r) => r.contact?.phone)
           .map((r) => ({
+            // Lets the route stamp the row immediately, before Meta's webhook arrives.
+            recipient_id: r.id,
             phone: r.contact!.phone as string,
             // Read back off the row rather than re-resolved, so this
             // pass and any later resume send identical params.
@@ -520,28 +525,34 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             await keepDeliveryLease();
           }
 
+          const resultsById = new Map<string, BroadcastApiResult>();
           const resultsByPhone = new Map<string, BroadcastApiResult>();
           for (const r of (data.results ?? []) as BroadcastApiResult[]) {
+            if (r.recipient_id) resultsById.set(r.recipient_id, r);
             resultsByPhone.set(r.phone, r);
           }
 
           for (const recipient of batch) {
             const phone = recipient.contact?.phone;
-            const result = phone ? resultsByPhone.get(phone) : undefined;
+            const result =
+              resultsById.get(recipient.id) ??
+              (phone ? resultsByPhone.get(phone) : undefined);
 
+            if (result?.status === 'failed' || !result) failedCount++;
+            // Already written by the route; writing again could race the webhook.
+            if (result?.recorded) continue;
+
+            // Fallback: only touch pending rows so a webhook status is never rewound.
             if (!result) {
-              failedCount++;
               await supabase
                 .from('broadcast_recipients')
                 .update({
                   status: 'failed',
                   error_message: t('noPhoneOnContact'),
                 })
-                .eq('id', recipient.id);
-              continue;
-            }
-
-            if (result.status === 'sent') {
+                .eq('id', recipient.id)
+                .eq('status', 'pending');
+            } else if (result.status === 'sent') {
               await supabase
                 .from('broadcast_recipients')
                 .update({
@@ -550,16 +561,17 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
                   whatsapp_message_id: result.whatsapp_message_id ?? null,
                   error_message: null,
                 })
-                .eq('id', recipient.id);
+                .eq('id', recipient.id)
+                .eq('status', 'pending');
             } else {
-              failedCount++;
               await supabase
                 .from('broadcast_recipients')
                 .update({
                   status: 'failed',
                   error_message: result.error ?? t('unknownError'),
                 })
-                .eq('id', recipient.id);
+                .eq('id', recipient.id)
+                .eq('status', 'pending');
             }
           }
         } catch (err) {
@@ -567,6 +579,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             interruption = err.interruption;
             break;
           }
+          // The route may have already sent part of this batch; only mark pending rows
+          // failed, so "Retry failed" never messages someone twice.
           for (const recipient of batch) {
             failedCount++;
             await supabase
@@ -575,7 +589,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
                 status: 'failed',
                 error_message: err instanceof Error ? err.message : t('unknownError'),
               })
-              .eq('id', recipient.id);
+              .eq('id', recipient.id)
+              .eq('status', 'pending');
           }
         }
 
