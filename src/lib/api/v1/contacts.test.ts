@@ -46,6 +46,8 @@ describe('serializeContact', () => {
       company: 'Acme',
       avatar_url: null,
       tags: [{ id: 't1', name: 'vip', color: '#fff' }],
+      referral_source: null,
+      referral_received_at: null,
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-02T00:00:00Z',
     });
@@ -64,6 +66,32 @@ describe('serializeContact', () => {
     };
     expect(serializeContact(row).tags).toEqual([]);
   });
+
+  it('exposes the stored first-touch referral source', () => {
+    const row = {
+      id: 'c3',
+      phone: '+1',
+      created_at: 'a',
+      updated_at: 'b',
+      referral_source: {
+        source_type: 'ad',
+        source_id: '120200000',
+        source_url: 'https://fb.me/abc',
+        headline: 'Spring sale',
+        ctwa_clid: 'clid-1',
+      },
+      referral_received_at: '2026-11-01T10:00:00.000Z',
+    };
+    const contact = serializeContact(row);
+    expect(contact.referral_source).toEqual({
+      source_type: 'ad',
+      source_id: '120200000',
+      source_url: 'https://fb.me/abc',
+      headline: 'Spring sale',
+      ctwa_clid: 'clid-1',
+    });
+    expect(contact.referral_received_at).toBe('2026-11-01T10:00:00.000Z');
+  });
 });
 
 describe('findOrCreateContact', () => {
@@ -81,9 +109,8 @@ describe('findOrCreateContact', () => {
   it('rejects a number without a leading + before any DB call (#586)', async () => {
     // "4155551212" is a US national number to the integrator but Meta
     // would deliver it to +41 (Switzerland); persisting it would repeat
-    // that on every later send. Digits with a country code but no `+`
-    // are refused too — the API can't tell the two apart.
-    for (const phone of ['4155551212', '14155551212', '+1234567']) {
+    // that on every later send. (11–15 digits without + are accepted as Excel-stripped.)
+    for (const phone of ['4155551212', '+1234567']) {
       await expect(
         findOrCreateContact(noopDb, 'acc', 'user', { phone })
       ).rejects.toMatchObject({ status: 400 });
@@ -97,8 +124,20 @@ describe('setContactTags', () => {
    * `contact_tags` calls `setContactTags` makes: the current-joins read
    * and the diff delete. Records which tag ids were removed.
    */
-  function fakeContactTagsDb(currentTagIds: string[]) {
+  function fakeContactTagsDb(currentTagIds: string[], ownerAccountId = 'acc') {
     const removed: string[] = [];
+    const contacts = {
+      select: () => ({
+        eq: () => ({
+          eq: (_col: string, accountId: string) => ({
+            maybeSingle: async () => ({
+              data: accountId === ownerAccountId ? { id: 'c1' } : null,
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    };
     const builder = {
       select: () => ({
         eq: async () => ({
@@ -117,6 +156,7 @@ describe('setContactTags', () => {
     };
     const db = {
       from: (table: string) => {
+        if (table === 'contacts') return contacts;
         expect(table).toBe('contact_tags');
         return builder;
       },
@@ -141,6 +181,16 @@ describe('setContactTags', () => {
       added: true,
       dispatched: false,
     });
+  });
+
+  it('refuses a contact from another account before touching its tags', async () => {
+    const { db, removed } = fakeContactTagsDb(['tag-c'], 'other-account');
+
+    await expect(setContactTags(db, 'acc', 'user', 'c1', [])).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(removed).toEqual([]);
+    expect(addContactTagAndDispatch).not.toHaveBeenCalled();
   });
 
   it('only attaches the requested tags and removes unrelated ones (#560)', async () => {

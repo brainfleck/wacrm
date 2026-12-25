@@ -34,6 +34,8 @@ export function KpiRow({
 
   useEffect(() => {
     if (!data) {
+      // Reset to loading when the period changes, before the fetch below.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPeriodSpend({ status: 'loading' })
       return
     }

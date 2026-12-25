@@ -3,7 +3,7 @@
 -- automations; groups are audience buckets (CSV-friendly member lists).
 
 CREATE TABLE IF NOT EXISTS contact_groups (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
@@ -36,7 +36,7 @@ CREATE POLICY contact_groups_delete ON contact_groups
   FOR DELETE USING (is_account_member(account_id, 'agent'));
 
 CREATE TABLE IF NOT EXISTS contact_group_members (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   group_id UUID NOT NULL REFERENCES contact_groups(id) ON DELETE CASCADE,
   contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ DEFAULT NOW(),

@@ -144,16 +144,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 
 vi.mock('@/lib/flows/admin-client', () => ({
-  supabaseAdmin: () => ({
-    from: () => {
-      const b: Record<string, unknown> = {}
-      const chain = () => b
-      for (const m of ['update', 'eq', 'select']) b[m] = vi.fn(chain)
-      b.then = (resolve: (v: unknown) => unknown) =>
-        resolve({ data: null, error: null })
-      return b
-    },
-  }),
+  supabaseAdmin: () => supabaseMock,
 }))
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
@@ -215,6 +206,7 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
     expect(res.status).toBe(200)
     expect(json.success).toBe(true)
     expect(json.whatsapp_message_id).toBe('wamid-1')
+    expect(json.conversation_id).toBe('conv-new')
 
     // A conversation was created for this contact.
     expect(conversationInserts).toHaveLength(1)
@@ -253,6 +245,7 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
 
     const res = await postContactTemplate()
     expect(res.status).toBe(200)
+    expect((await res.json()).conversation_id).toBe('conv-existing')
 
     expect(conversationInserts).toHaveLength(0)
     expect(messageInserts[0]).toMatchObject({ conversation_id: 'conv-existing' })

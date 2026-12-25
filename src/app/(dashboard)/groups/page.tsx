@@ -113,6 +113,8 @@ export default function GroupsPage() {
   }, [supabase, t]);
 
   useEffect(() => {
+    // Initial data load on mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchGroups();
   }, [fetchGroups]);
 

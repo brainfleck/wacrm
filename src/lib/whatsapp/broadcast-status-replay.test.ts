@@ -7,6 +7,7 @@ interface Recipient {
   id: string;
   status: string;
   whatsapp_message_id: string | null;
+  account_id?: string;
   delivered_at?: string | null;
   read_at?: string | null;
   error_message?: string | null;
@@ -73,36 +74,54 @@ function makeDb(recipients: Recipient[], parked: Parked[]) {
 
       expect(table).toBe('broadcast_recipients');
       return {
-        select: () => ({
-          eq: (_col: string, wamid: string) => ({
+        // Lookup scoped to the account: .eq(wamid).eq(broadcasts.account_id)[.limit(n)]
+        select: () => {
+          const f: Record<string, unknown> = {};
+          const rows = () =>
+            recipients
+              .filter(
+                (r) =>
+                  r.whatsapp_message_id === f.whatsapp_message_id &&
+                  (r.account_id ?? 'acc') === f['broadcasts.account_id']
+              )
+              .map((r) => ({ id: r.id }));
+          const chain = {
+            eq(col: string, val: unknown) {
+              f[col] = val;
+              return chain;
+            },
             limit: (n: number) =>
-              Promise.resolve({
-                data: recipients
-                  .filter((r) => r.whatsapp_message_id === wamid)
-                  .slice(0, n)
-                  .map((r) => ({ id: r.id })),
-                error: null,
-              }),
-          }),
-        }),
-        update: (patch: Record<string, unknown>) => ({
-          eq: (_col: string, wamid: string) => ({
-            in: (_s: string, allowed: string[]) => ({
-              select: () => {
-                const hit = recipients.filter(
-                  (r) =>
-                    r.whatsapp_message_id === wamid &&
-                    allowed.includes(r.status)
-                );
-                for (const r of hit) Object.assign(r, patch);
-                return Promise.resolve({
-                  data: hit.map((r) => ({ id: r.id })),
-                  error: null,
-                });
-              },
-            }),
-          }),
-        }),
+              Promise.resolve({ data: rows().slice(0, n), error: null }),
+            then: (
+              resolve: (v: { data: { id: string }[]; error: null }) => unknown
+            ) => resolve({ data: rows(), error: null }),
+          };
+          return chain;
+        },
+        update: (patch: Record<string, unknown>) => {
+          let ids: string[] = [];
+          const chain = {
+            in(col: string, vals: string[]) {
+              if (col === 'id') {
+                ids = vals;
+                return chain;
+              }
+              return {
+                select: () => {
+                  const hit = recipients.filter(
+                    (r) => ids.includes(r.id) && vals.includes(r.status)
+                  );
+                  for (const r of hit) Object.assign(r, patch);
+                  return Promise.resolve({
+                    data: hit.map((r) => ({ id: r.id })),
+                    error: null,
+                  });
+                },
+              };
+            },
+          };
+          return chain;
+        },
       };
     },
   } as unknown as SupabaseClient;
@@ -249,5 +268,26 @@ describe('replayParkedBroadcastStatuses', () => {
       )
     ).toBe(0);
     expect(recipients[0].status).toBe('sent');
+  });
+  it("never touches another account's recipient row", async () => {
+    const recipients: Recipient[] = [
+      {
+        id: 'r1',
+        status: 'sent',
+        whatsapp_message_id: 'wamid.1',
+        account_id: 'other',
+      },
+    ];
+    const parked = [park('delivered', '2026-12-17T11:24:23.000Z')];
+
+    expect(
+      await replayParkedBroadcastStatuses(
+        makeDb(recipients, parked),
+        'acc',
+        'wamid.1'
+      )
+    ).toBe(0);
+    expect(recipients[0].status).toBe('sent');
+    expect(parked).toHaveLength(1);
   });
 });
