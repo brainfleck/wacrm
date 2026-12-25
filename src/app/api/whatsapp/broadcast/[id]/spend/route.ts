@@ -9,6 +9,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -116,7 +117,8 @@ export async function GET(
       });
     }
 
-    const { data: config } = await supabase
+    // access_token is server-only since migration 074, so read it with the service role.
+    const { data: config } = await supabaseAdmin()
       .from('whatsapp_config')
       .select('waba_id, access_token, phone_number_id, status')
       .eq('account_id', accountId)

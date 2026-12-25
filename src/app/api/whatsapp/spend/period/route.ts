@@ -8,6 +8,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -26,7 +27,7 @@ const t = getT('Api');
 
 export async function GET(request: Request) {
   try {
-    const { supabase, accountId, userId } = await getCurrentAccount();
+    const { accountId, userId } = await getCurrentAccount();
 
     const limit = checkRateLimit(
       `spend-period:${userId}`,
@@ -38,7 +39,8 @@ export async function GET(request: Request) {
     const rawDays = Number(url.searchParams.get('days') ?? '7');
     const days: OverviewRange = isOverviewRange(rawDays) ? rawDays : 7;
 
-    const { data: config } = await supabase
+    // access_token is server-only since migration 074, so read it with the service role.
+    const { data: config } = await supabaseAdmin()
       .from('whatsapp_config')
       .select('waba_id, access_token, phone_number_id, status')
       .eq('account_id', accountId)
