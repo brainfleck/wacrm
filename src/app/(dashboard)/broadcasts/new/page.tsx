@@ -45,6 +45,8 @@ export default function NewBroadcastPage() {
   useEffect(() => {
     const groupIds = peekBroadcastGroupIds();
     if (groupIds.length === 0) return;
+    // sessionStorage is browser-only, so this can't be the initial state (SSR).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setAudience({ type: 'groups', groupIds });
   }, []);
 

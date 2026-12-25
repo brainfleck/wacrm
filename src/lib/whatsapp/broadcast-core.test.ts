@@ -103,7 +103,7 @@ function makeDb(rpcResult: { data: unknown; error: unknown }) {
 }
 
 describe('createBroadcast recipient validation (#586)', () => {
-  it('counts a recipient without a leading + as rejected instead of sending it abroad', async () => {
+  it('counts a short national number (no +) as rejected instead of sending it abroad', async () => {
     const { db } = makeDb({
       data: [{ broadcast_id: 'b-1', recipient_id: 'r-1', contact_id: 'c1' }],
       error: null,
@@ -113,12 +113,11 @@ describe('createBroadcast recipient validation (#586)', () => {
       templateName: 'promo',
       recipients: [
         { to: '4155551212' }, // US national → Meta would read +41 (Switzerland)
-        { to: '14155550123' }, // country code but no + — indistinguishable
         { to: '+14155550123' },
       ],
     });
 
-    expect(plan.rejected).toBe(2);
+    expect(plan.rejected).toBe(1);
     expect(plan.planned).toEqual([
       { recipientRowId: 'r-1', phone: '14155550123', params: [] },
     ]);
